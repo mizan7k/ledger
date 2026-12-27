@@ -1,0 +1,496 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isDocOwner() {
+      return isSignedIn() && existing().ownerId == request.auth.uid;
+    }
+
+    function isIncomingOwner() {
+      return isSignedIn() && incoming().ownerId == request.auth.uid;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptNum(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isValidProperty(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'code', 'dueDay', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'code', 'address', 'ownerName', 'ownerPhone', 'dueDay',
+          'winterElectricityBudget', 'winterGasBudget', 'summerElectricityBudget', 'summerGasBudget',
+          'defaultResidentialNoticeMonths', 'defaultCommercialNoticeMonths', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 32
+        && data.dueDay is number && data.dueDay >= 1 && data.dueDay <= 31
+        && isOptStr(data, 'address', 240)
+        && isOptStr(data, 'ownerName', 120)
+        && isOptStr(data, 'ownerPhone', 32)
+        && isOptNum(data, 'winterElectricityBudget', 0, 100000000)
+        && isOptNum(data, 'winterGasBudget', 0, 100000000)
+        && isOptNum(data, 'summerElectricityBudget', 0, 100000000)
+        && isOptNum(data, 'summerGasBudget', 0, 100000000)
+        && isOptNum(data, 'defaultResidentialNoticeMonths', 0, 24)
+        && isOptNum(data, 'defaultCommercialNoticeMonths', 0, 24)
+        && isOptStr(data, 'notes', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUnit(data) {
+      return data.keys().hasAll([
+          'ownerId', 'propertyId', 'section', 'unitType', 'unitLabel',
+          'status', 'baseRent', 'ownerBaseRent', 'utilityFee', 'noticePeriodMonths',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'propertyId', 'section', 'unitType', 'unitLabel',
+          'tenantName', 'tenantPhone', 'businessName', 'status', 'baseRent',
+          'ownerBaseRent', 'utilityFee', 'extraVariableFees', 'noticePeriodMonths',
+          'deedStartDate', 'deedExpiryDate', 'proposedNewRent', 'advanceRequired',
+          'advancePaid', 'advancePaidDate', 'advanceNote', 'scheduleNote',
+          'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.propertyId)
+        && data.section is string && data.section.size() >= 1 && data.section.size() <= 80
+        && data.unitType in ['residential', 'commercial']
+        && data.unitLabel is string && data.unitLabel.size() >= 1 && data.unitLabel.size() <= 80
+        && data.status in ['occupied', 'vacant']
+        && data.baseRent is number && data.baseRent >= 0 && data.baseRent <= 100000000
+        && data.ownerBaseRent is number && data.ownerBaseRent >= 0 && data.ownerBaseRent <= 100000000
+        && data.utilityFee is number && data.utilityFee >= 0 && data.utilityFee <= 100000000
+        && data.noticePeriodMonths is number && data.noticePeriodMonths >= 0 && data.noticePeriodMonths <= 24
+        && isOptStr(data, 'tenantName', 120)
+        && isOptStr(data, 'tenantPhone', 32)
+        && isOptStr(data, 'businessName', 120)
+        && isOptStr(data, 'deedStartDate', 32)
+        && isOptStr(data, 'deedExpiryDate', 32)
+        && isOptNum(data, 'proposedNewRent', 0, 100000000)
+        && isOptNum(data, 'advanceRequired', 0, 100000000)
+        && isOptNum(data, 'advancePaid', 0, 100000000)
+        && isOptStr(data, 'advancePaidDate', 32)
+        && isOptStr(data, 'advanceNote', 240)
+        && isOptStr(data, 'scheduleNote', 500)
+        && isOptNum(data, 'sortOrder', 0, 10000)
+        && (!('extraVariableFees' in data) || (
+          data.extraVariableFees is list
+          && data.extraVariableFees.size() <= 10
+          && (data.extraVariableFees.size() == 0 || data.extraVariableFees[0] is map)
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'ownerId', 'propertyId', 'unitId', 'billingMonth', 'paymentDate',
+          'receiptNumber', 'baseRentPaid', 'utilityPaid', 'extraFeePaid',
+          'tenantTotalPaid', 'ownerPayoutAmount', 'managerMarkup', 'expectedTotal',
+          'paymentMethod', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'propertyId', 'unitId', 'billingMonth', 'paymentDate',
+          'receiptNumber', 'baseRentPaid', 'utilityPaid', 'extraFeePaid',
+          'tenantTotalPaid', 'ownerPayoutAmount', 'managerMarkup', 'expectedTotal',
+          'paymentMethod', 'status', 'tenantNote', 'internalNote', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.propertyId)
+        && isValidId(data.unitId)
+        && data.billingMonth is string && data.billingMonth.matches('^[0-9]{4}-[0-9]{2}$')
+        && data.paymentDate is string && data.paymentDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.receiptNumber is string && data.receiptNumber.size() >= 1 && data.receiptNumber.size() <= 64
+        && data.baseRentPaid is number && data.baseRentPaid >= 0 && data.baseRentPaid <= 100000000
+        && data.utilityPaid is number && data.utilityPaid >= 0 && data.utilityPaid <= 100000000
+        && data.extraFeePaid is number && data.extraFeePaid >= 0 && data.extraFeePaid <= 100000000
+        && data.tenantTotalPaid is number && data.tenantTotalPaid >= 0 && data.tenantTotalPaid <= 100000000
+        && data.ownerPayoutAmount is number && data.ownerPayoutAmount >= 0 && data.ownerPayoutAmount <= 100000000
+        && data.managerMarkup is number && data.managerMarkup >= -100000000 && data.managerMarkup <= 100000000
+        && data.expectedTotal is number && data.expectedTotal >= 0 && data.expectedTotal <= 100000000
+        && data.paymentMethod in ['cash', 'bank', 'bkash', 'nagad', 'cheque']
+        && data.status in ['paid', 'partial', 'overdue']
+        && isOptStr(data, 'tenantNote', 400)
+        && isOptStr(data, 'internalNote', 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll([
+          'ownerId', 'propertyId', 'category', 'seasonTag', 'billingMonth',
+          'expenseDate', 'title', 'amount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'propertyId', 'category', 'seasonTag', 'billingMonth',
+          'expenseDate', 'title', 'amount', 'vendor', 'notes', 'status',
+          'deductFromOwner', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.propertyId)
+        && data.category in ['Electricity', 'Gas', 'Maintenance', 'Property Tax', 'Water', 'Security', 'Other']
+        && data.seasonTag in ['Winter', 'Summer', 'Regular']
+        && data.billingMonth is string && data.billingMonth.matches('^[0-9]{4}-[0-9]{2}$')
+        && data.expenseDate is string && data.expenseDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.amount is number && data.amount >= 0 && data.amount <= 100000000
+        && isOptStr(data, 'vendor', 120)
+        && isOptStr(data, 'notes', 400)
+        && (!('status' in data) || data.status in ['paid', 'pending'])
+        && (!('deductFromOwner' in data) || data.deductFromOwner is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMeter(data) {
+      return data.keys().hasAll([
+          'ownerId', 'propertyId', 'utilityType', 'groupLabel', 'meterLabel',
+          'currentBalance', 'lowBalanceThreshold', 'connectedUnitIds', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'propertyId', 'utilityType', 'groupLabel', 'meterLabel',
+          'meterNumber', 'provider', 'currentBalance', 'lowBalanceThreshold',
+          'connectedUnitIds', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.propertyId)
+        && data.utilityType in ['electricity', 'gas']
+        && data.groupLabel is string && data.groupLabel.size() >= 1 && data.groupLabel.size() <= 80
+        && data.meterLabel is string && data.meterLabel.size() >= 1 && data.meterLabel.size() <= 80
+        && isOptStr(data, 'meterNumber', 64)
+        && isOptStr(data, 'provider', 80)
+        && data.currentBalance is number && data.currentBalance >= -10000000 && data.currentBalance <= 100000000
+        && data.lowBalanceThreshold is number && data.lowBalanceThreshold >= 0 && data.lowBalanceThreshold <= 10000000
+        && data.connectedUnitIds is list && data.connectedUnitIds.size() <= 50
+        && (data.connectedUnitIds.size() == 0 || data.connectedUnitIds[0] is string)
+        && isOptStr(data, 'notes', 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMeterRecharge(data) {
+      return data.keys().hasAll(['ownerId', 'propertyId', 'meterId', 'amount', 'rechargeDate', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'propertyId', 'meterId', 'amount', 'rechargeDate', 'tokenRef', 'notes', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.propertyId)
+        && isValidId(data.meterId)
+        && data.amount is number && data.amount > 0 && data.amount <= 10000000
+        && data.rechargeDate is string && data.rechargeDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isOptStr(data, 'tokenRef', 80)
+        && isOptStr(data, 'notes', 300)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSmsTemplate(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'category', 'body', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'category', 'body', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.category in ['due_soon', 'late_rent', 'payment_received', 'custom']
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 480
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSmsLog(data) {
+      return data.keys().hasAll([
+          'ownerId', 'propertyId', 'recipientName', 'recipientPhone',
+          'message', 'status', 'sentDate', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'propertyId', 'unitId', 'recipientName', 'recipientPhone',
+          'message', 'status', 'providerResponse', 'sentDate', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.propertyId)
+        && isOptStr(data, 'unitId', 128)
+        && data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 120
+        && data.recipientPhone is string && data.recipientPhone.size() >= 5 && data.recipientPhone.size() <= 32
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && data.status in ['sent', 'failed', 'not_configured', 'queued']
+        && isOptStr(data, 'providerResponse', 300)
+        && data.sentDate is string && data.sentDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.createdAt is timestamp;
+    }
+
+    function isValidOccupancySnapshot(data) {
+      return data.keys().hasAll([
+          'ownerId', 'propertyId', 'billingMonth', 'totalUnits', 'occupiedUnits',
+          'vacantUnits', 'occupancyRate', 'lostMonthlyRevenue', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'propertyId', 'billingMonth', 'totalUnits', 'occupiedUnits',
+          'vacantUnits', 'occupancyRate', 'lostMonthlyRevenue', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.propertyId)
+        && data.billingMonth is string && data.billingMonth.matches('^[0-9]{4}-[0-9]{2}$')
+        && data.totalUnits is number && data.totalUnits >= 0 && data.totalUnits <= 5000
+        && data.occupiedUnits is number && data.occupiedUnits >= 0 && data.occupiedUnits <= 5000
+        && data.vacantUnits is number && data.vacantUnits >= 0 && data.vacantUnits <= 5000
+        && data.occupancyRate is number && data.occupancyRate >= 0 && data.occupancyRate <= 100
+        && data.lostMonthlyRevenue is number && data.lostMonthlyRevenue >= 0 && data.lostMonthlyRevenue <= 100000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserSettings(data) {
+      return data.keys().hasAll(['ownerId', 'managerName', 'portfolioTitle', 'seededBaseline', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'managerName', 'managerPhone', 'managerAddress',
+          'portfolioTitle', 'currencySymbol', 'receiptPrefix', 'seededBaseline',
+          'pinHash', 'pinSalt', 'autoLockMinutes', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.managerName is string && data.managerName.size() >= 1 && data.managerName.size() <= 120
+        && data.portfolioTitle is string && data.portfolioTitle.size() >= 1 && data.portfolioTitle.size() <= 120
+        && isOptStr(data, 'managerPhone', 32)
+        && isOptStr(data, 'managerAddress', 240)
+        && isOptStr(data, 'currencySymbol', 8)
+        && isOptStr(data, 'receiptPrefix', 16)
+        && isOptStr(data, 'pinHash', 128)
+        && isOptStr(data, 'pinSalt', 64)
+        && isOptNum(data, 'autoLockMinutes', 1, 120)
+        && data.seededBaseline is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaseAgreement(data) {
+      return data.keys().hasAll([
+          'ownerId', 'propertyId', 'unitId', 'agreementNumber', 'status',
+          'landlordName', 'tenantName', 'monthlyRent', 'utilityFee',
+          'noticePeriodMonths', 'clauses', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'propertyId', 'unitId', 'agreementNumber', 'status',
+          'landlordName', 'landlordFatherName', 'landlordNid', 'landlordAddress',
+          'tenantName', 'tenantFatherName', 'tenantNid', 'tenantPhone',
+          'tenantAddress', 'businessName', 'stampNumber', 'notaryDate',
+          'notaryRef', 'witness1', 'witness2', 'startDate', 'expiryDate',
+          'monthlyRent', 'utilityFee', 'noticePeriodMonths', 'advanceRequired',
+          'advancePaid', 'proposedNewRent', 'clauses', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.propertyId)
+        && isValidId(data.unitId)
+        && data.agreementNumber is string && data.agreementNumber.size() >= 1 && data.agreementNumber.size() <= 80
+        && data.status in ['active', 'archived']
+        && data.landlordName is string && data.landlordName.size() >= 1 && data.landlordName.size() <= 120
+        && isOptStr(data, 'landlordFatherName', 120)
+        && isOptStr(data, 'landlordNid', 64)
+        && isOptStr(data, 'landlordAddress', 240)
+        && data.tenantName is string && data.tenantName.size() >= 1 && data.tenantName.size() <= 120
+        && isOptStr(data, 'tenantFatherName', 120)
+        && isOptStr(data, 'tenantNid', 64)
+        && isOptStr(data, 'tenantPhone', 32)
+        && isOptStr(data, 'tenantAddress', 240)
+        && isOptStr(data, 'businessName', 120)
+        && isOptStr(data, 'stampNumber', 80)
+        && isOptStr(data, 'notaryDate', 32)
+        && isOptStr(data, 'notaryRef', 120)
+        && isOptStr(data, 'witness1', 160)
+        && isOptStr(data, 'witness2', 160)
+        && isOptStr(data, 'startDate', 32)
+        && isOptStr(data, 'expiryDate', 32)
+        && data.monthlyRent is number && data.monthlyRent >= 0 && data.monthlyRent <= 100000000
+        && data.utilityFee is number && data.utilityFee >= 0 && data.utilityFee <= 100000000
+        && data.noticePeriodMonths is number && data.noticePeriodMonths >= 0 && data.noticePeriodMonths <= 24
+        && isOptNum(data, 'advanceRequired', 0, 100000000)
+        && isOptNum(data, 'advancePaid', 0, 100000000)
+        && isOptNum(data, 'proposedNewRent', 0, 100000000)
+        && data.clauses is list && data.clauses.size() <= 30
+        && (data.clauses.size() == 0 || data.clauses[0] is string)
+        && isOptStr(data, 'notes', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /properties/{propertyId} {
+      allow get: if isValidId(propertyId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(propertyId) && isIncomingOwner() && isValidProperty(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(propertyId) && isDocOwner() && isValidProperty(incoming()) && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'code', 'address', 'ownerName', 'ownerPhone', 'dueDay',
+          'winterElectricityBudget', 'winterGasBudget', 'summerElectricityBudget', 'summerGasBudget',
+          'defaultResidentialNoticeMonths', 'defaultCommercialNoticeMonths', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(propertyId) && isDocOwner();
+    }
+
+    match /units/{unitId} {
+      allow get: if isValidId(unitId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(unitId) && isIncomingOwner() && isValidUnit(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/properties/$(incoming().propertyId)).data.ownerId == request.auth.uid;
+      allow update: if isValidId(unitId) && isDocOwner() && isValidUnit(incoming()) && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'propertyId', 'section', 'unitType', 'unitLabel', 'tenantName', 'tenantPhone',
+          'businessName', 'status', 'baseRent', 'ownerBaseRent', 'utilityFee',
+          'extraVariableFees', 'noticePeriodMonths', 'deedStartDate', 'deedExpiryDate',
+          'proposedNewRent', 'advanceRequired', 'advancePaid', 'advancePaidDate',
+          'advanceNote', 'scheduleNote', 'sortOrder', 'updatedAt'
+        ]);
+      allow delete: if isValidId(unitId) && isDocOwner();
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(paymentId) && isIncomingOwner() && isValidPayment(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/properties/$(incoming().propertyId)).data.ownerId == request.auth.uid
+        && get(/databases/$(database)/documents/units/$(incoming().unitId)).data.ownerId == request.auth.uid;
+      allow update: if isValidId(paymentId) && isDocOwner() && isValidPayment(incoming()) && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'billingMonth', 'paymentDate', 'receiptNumber', 'baseRentPaid', 'utilityPaid',
+          'extraFeePaid', 'tenantTotalPaid', 'ownerPayoutAmount', 'managerMarkup',
+          'expectedTotal', 'paymentMethod', 'status', 'tenantNote', 'internalNote', 'updatedAt'
+        ]);
+      allow delete: if isValidId(paymentId) && isDocOwner();
+    }
+
+    match /expenses/{expenseId} {
+      allow get: if isValidId(expenseId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(expenseId) && isIncomingOwner() && isValidExpense(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/properties/$(incoming().propertyId)).data.ownerId == request.auth.uid;
+      allow update: if isValidId(expenseId) && isDocOwner() && isValidExpense(incoming()) && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'propertyId', 'category', 'seasonTag', 'billingMonth', 'expenseDate',
+          'title', 'amount', 'vendor', 'notes', 'status', 'deductFromOwner', 'updatedAt'
+        ]);
+      allow delete: if isValidId(expenseId) && isDocOwner();
+    }
+
+    match /meters/{meterId} {
+      allow get: if isValidId(meterId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(meterId) && isIncomingOwner() && isValidMeter(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/properties/$(incoming().propertyId)).data.ownerId == request.auth.uid;
+      allow update: if isValidId(meterId) && isDocOwner() && isValidMeter(incoming()) && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'propertyId', 'utilityType', 'groupLabel', 'meterLabel', 'meterNumber',
+          'provider', 'currentBalance', 'lowBalanceThreshold', 'connectedUnitIds',
+          'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(meterId) && isDocOwner();
+    }
+
+    match /meterRecharges/{rechargeId} {
+      allow get: if isValidId(rechargeId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(rechargeId) && isIncomingOwner() && isValidMeterRecharge(incoming())
+        && incoming().createdAt == request.time
+        && get(/databases/$(database)/documents/meters/$(incoming().meterId)).data.ownerId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidId(rechargeId) && isDocOwner();
+    }
+
+    match /smsTemplates/{templateId} {
+      allow get: if isValidId(templateId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(templateId) && isIncomingOwner() && isValidSmsTemplate(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(templateId) && isDocOwner() && isValidSmsTemplate(incoming()) && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'body', 'updatedAt']);
+      allow delete: if isValidId(templateId) && isDocOwner();
+    }
+
+    match /smsLogs/{logId} {
+      allow get: if isValidId(logId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(logId) && isIncomingOwner() && isValidSmsLog(incoming()) && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(logId) && isDocOwner();
+    }
+
+    match /occupancySnapshots/{snapshotId} {
+      allow get: if isValidId(snapshotId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(snapshotId) && isIncomingOwner() && isValidOccupancySnapshot(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(snapshotId) && isDocOwner() && isValidOccupancySnapshot(incoming()) && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'totalUnits', 'occupiedUnits', 'vacantUnits', 'occupancyRate', 'lostMonthlyRevenue', 'updatedAt'
+        ]);
+      allow delete: if isValidId(snapshotId) && isDocOwner();
+    }
+
+    match /leaseAgreements/{agreementId} {
+      allow get: if isValidId(agreementId) && isDocOwner();
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(agreementId) && isIncomingOwner() && isValidLeaseAgreement(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/properties/$(incoming().propertyId)).data.ownerId == request.auth.uid
+        && get(/databases/$(database)/documents/units/$(incoming().unitId)).data.ownerId == request.auth.uid;
+      allow update: if isValidId(agreementId) && isDocOwner() && isValidLeaseAgreement(incoming())
+        && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'propertyId', 'unitId', 'agreementNumber', 'status',
+          'landlordName', 'landlordFatherName', 'landlordNid', 'landlordAddress',
+          'tenantName', 'tenantFatherName', 'tenantNid', 'tenantPhone',
+          'tenantAddress', 'businessName', 'stampNumber', 'notaryDate',
+          'notaryRef', 'witness1', 'witness2', 'startDate', 'expiryDate',
+          'monthlyRent', 'utilityFee', 'noticePeriodMonths', 'advanceRequired',
+          'advancePaid', 'proposedNewRent', 'clauses', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(agreementId) && isDocOwner();
+    }
+
+    match /settings/{settingsId} {
+      allow get: if isValidId(settingsId) && isSignedIn() && settingsId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(settingsId) && isSignedIn() && settingsId == request.auth.uid && isValidUserSettings(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingsId) && isSignedIn() && settingsId == request.auth.uid && isValidUserSettings(incoming()) && incoming().ownerId == existing().ownerId && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'managerName', 'managerPhone', 'managerAddress', 'portfolioTitle',
+          'currencySymbol', 'receiptPrefix', 'seededBaseline',
+          'pinHash', 'pinSalt', 'autoLockMinutes', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}

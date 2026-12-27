@@ -1,0 +1,6 @@
+{
+  "name": "Royal Plaza & Millennium Market Ledger",
+  "description": "Property management dashboard and dual-ledger system for Royal Plaza Market and Millennium Market with BDT rent tracking, hidden manager markup statements, PDF generation, prepaid electricity and gas meter mapping, and real SMS reminders.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
