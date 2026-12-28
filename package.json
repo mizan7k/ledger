@@ -1,3 +1,4 @@
+
 {
   "name": "react-example",
   "private": true,
@@ -16,6 +17,7 @@
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
+    "cors": "^2.8.5",
     "date-fns": "^4.4.0",
     "dotenv": "^17.2.3",
     "eslint": "^10.17.0",
@@ -32,6 +34,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/cors": "^2.8.19",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
