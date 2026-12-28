@@ -314,84 +314,84 @@ export function ExpensesView({
 
   const barTone =
     estimateSummary.total > 0 && estimateSummary.diff > 0
-      ? 'bg-red-600'
+      ? 'bg-[#b91c1c]'
       : estimateSummary.pct >= 85
-        ? 'bg-amber-500'
-        : 'bg-slate-900';
+        ? 'bg-[#b45309]'
+        : 'bg-[#065f46]';
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 animate-fade-in">
       {/* KPI Summary Row */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs text-slate-500">
+        <div className="ui-card p-5">
+          <p className="text-xs font-medium text-[#52635e]">
             Actual Paid ({formatBillingMonth(selectedMonth)})
           </p>
-          <p className="text-2xl font-mono tabular-nums font-semibold text-slate-900 mt-1">
+          <p className="text-2xl font-mono tabular-nums font-semibold text-[#0f1a17] mt-1.5">
             {formatBDT(metrics.paidTotal)}
           </p>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-[#6a7c76] mt-1">
             {metrics.paidCount} finalized bill{metrics.paidCount === 1 ? '' : 's'}
           </p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs text-slate-500">Pending / Unpaid Bills</p>
+        <div className="ui-card p-5">
+          <p className="text-xs font-medium text-[#52635e]">Pending / Unpaid Bills</p>
           <p
-            className={`text-2xl font-mono tabular-nums font-semibold mt-1 ${
-              metrics.pendingTotal > 0 ? 'text-amber-700' : 'text-slate-900'
+            className={`text-2xl font-mono tabular-nums font-semibold mt-1.5 ${
+              metrics.pendingTotal > 0 ? 'text-[#b45309]' : 'text-[#0f1a17]'
             }`}
           >
             {formatBDT(metrics.pendingTotal)}
           </p>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-[#6a7c76] mt-1">
             {metrics.pendingCount > 0
               ? `${metrics.pendingCount} awaiting payment`
               : 'All bills settled'}
           </p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4 flex flex-col justify-between">
+        <div className="ui-card p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs text-slate-500">
+              <p className="text-xs font-medium text-[#52635e]">
                 Utilities vs. {activeSeason} Est.
               </p>
               {properties.length > 0 && (
                 <button
                   type="button"
                   onClick={() => openBudgetModal()}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#065f46] hover:text-[#047857] whitespace-nowrap"
                 >
                   <SlidersHorizontal className="w-3 h-3" />
                   Edit
                 </button>
               )}
             </div>
-            <p className="text-2xl font-mono tabular-nums font-semibold text-slate-900 mt-1">
+            <p className="text-2xl font-mono tabular-nums font-semibold text-[#0f1a17] mt-1.5">
               {formatBDT(metrics.actualUtility)}
               {estimateSummary.total > 0 && (
-                <span className="text-xs font-normal text-slate-500 ml-1.5">
+                <span className="text-xs font-normal text-[#6a7c76] ml-1.5">
                   / {formatBDT(estimateSummary.total)}
                 </span>
               )}
             </p>
           </div>
           {estimateSummary.total > 0 ? (
-            <div className="mt-2 space-y-1">
-              <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+            <div className="mt-2.5 space-y-1">
+              <div className="h-1.5 w-full bg-[#e8ede9] rounded-full overflow-hidden">
                 <div
-                  className={`h-full rounded-full transition-all ${barTone}`}
+                  className={`h-full rounded-full transition-all duration-500 ${barTone}`}
                   style={{ width: `${Math.min(estimateSummary.pct, 100)}%` }}
                 />
               </div>
               <p
                 className={`text-xs ${
                   estimateSummary.diff > 0
-                    ? 'text-red-700 font-medium'
+                    ? 'text-[#b91c1c] font-medium'
                     : estimateSummary.pct >= 85
-                      ? 'text-amber-700'
-                      : 'text-slate-500'
+                      ? 'text-[#b45309]'
+                      : 'text-[#6a7c76]'
                 }`}
               >
                 {estimateSummary.diff > 0
@@ -400,33 +400,35 @@ export function ExpensesView({
               </p>
             </div>
           ) : (
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-[#6a7c76] mt-1">
               Reference only — click Edit to set target
             </p>
           )}
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs text-slate-500">Owner-Deductible (Paid)</p>
-          <p className="text-2xl font-mono tabular-nums font-semibold text-emerald-700 mt-1">
+        <div className="ui-card p-5">
+          <p className="text-xs font-medium text-[#52635e]">Owner-Deductible (Paid)</p>
+          <p className="text-2xl font-mono tabular-nums font-semibold text-[#065f46] mt-1.5">
             {formatBDT(metrics.ownerDeductiblePaid)}
           </p>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-[#6a7c76] mt-1">
             Default deduction on Owner Statement
           </p>
         </div>
       </section>
 
       {/* Main Expenses Table Card */}
-      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <section className="ui-card overflow-hidden">
         {/* Toolbar Row 1: Categories + Primary Add Action */}
-        <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
+        <div className="px-5 py-4 border-b border-[#e8ede9] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-[#f4f6f5] border border-[#e8ede9] rounded-lg">
             <button
               type="button"
               onClick={() => setCatFilter('all')}
-              className={`px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap ${
-                catFilter === 'all' ? 'bg-white text-slate-900' : 'text-slate-600 hover:text-slate-900'
+              className={`px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
+                catFilter === 'all'
+                  ? 'bg-white text-[#065f46] font-semibold shadow-[0_1px_2px_rgba(15,26,23,0.06)]'
+                  : 'text-[#52635e] hover:text-[#0f1a17]'
               }`}
             >
               All
@@ -436,8 +438,10 @@ export function ExpensesView({
                 key={c}
                 type="button"
                 onClick={() => setCatFilter(c)}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap ${
-                  catFilter === c ? 'bg-white text-slate-900' : 'text-slate-600 hover:text-slate-900'
+                className={`px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
+                  catFilter === c
+                    ? 'bg-white text-[#065f46] font-semibold shadow-[0_1px_2px_rgba(15,26,23,0.06)]'
+                    : 'text-[#52635e] hover:text-[#0f1a17]'
                 }`}
               >
                 {c}
@@ -448,7 +452,7 @@ export function ExpensesView({
           <button
             type="button"
             onClick={openNew}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 whitespace-nowrap shrink-0"
+            className="ui-btn-primary inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 text-xs rounded-lg whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             Add Expense
@@ -456,29 +460,29 @@ export function ExpensesView({
         </div>
 
         {/* Toolbar Row 2: Search + Status Filter + Copy From Last Month */}
-        <div className="px-5 py-2.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-5 py-3 border-b border-[#e8ede9] bg-[#f8faf9] flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[220px]">
             <label className="relative flex-1 max-w-xs min-w-[180px]">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-[#6a7c76] absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search title or vendor..."
-                className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-md text-slate-900 placeholder:text-slate-400"
+                className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-[#dce4e0] rounded-lg text-[#0f1a17] placeholder:text-[#6a7c76]"
               />
             </label>
 
-            <div className="flex items-center gap-1 p-0.5 bg-white border border-slate-200 rounded-md">
+            <div className="flex items-center gap-1 p-0.5 bg-white border border-[#dce4e0] rounded-lg">
               {(['all', 'paid', 'pending'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
                   onClick={() => setStatusFilter(st)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap capitalize ${
+                  className={`px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap capitalize transition-colors ${
                     statusFilter === st
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[#065f46] text-white font-semibold'
+                      : 'text-[#52635e] hover:text-[#0f1a17]'
                   }`}
                 >
                   {st}
@@ -496,9 +500,9 @@ export function ExpensesView({
                 ? `No expenses logged in ${formatBillingMonth(prevMonth)}`
                 : `Copy ${prevMonthCount} expense(s) from ${formatBillingMonth(prevMonth)} as Pending drafts`
             }
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-100 disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#33413d] bg-white border border-[#dce4e0] rounded-lg hover:bg-[#edf1ef] disabled:opacity-50 whitespace-nowrap shrink-0 transition-colors"
           >
-            <Copy className="w-3.5 h-3.5" />
+            <Copy className="w-3.5 h-3.5 text-[#065f46]" />
             {copying
               ? 'Copying...'
               : `Copy from ${formatBillingMonth(prevMonth).split(' ')[0]}${
@@ -509,13 +513,13 @@ export function ExpensesView({
 
         {/* Quiet Inline Category Breakdown */}
         {metrics.catBreakdown.length > 0 && (
-          <div className="px-5 py-2 border-b border-slate-100 text-xs text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="font-medium text-slate-700">Month mix:</span>
+          <div className="px-5 py-2.5 border-b border-[#edf1ef] text-xs text-[#52635e] flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="font-semibold text-[#33413d]">Month mix:</span>
             {metrics.catBreakdown.map(([cat, val], idx) => (
               <span key={cat} className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                {idx > 0 && <span className="text-slate-300" aria-hidden="true">·</span>}
+                {idx > 0 && <span className="text-[#dce4e0]" aria-hidden="true">·</span>}
                 <span>{cat}</span>
-                <span className="font-mono tabular-nums text-slate-900 font-medium">
+                <span className="font-mono tabular-nums text-[#0f1a17] font-medium">
                   {formatBDT(val)}
                 </span>
               </span>
@@ -524,7 +528,7 @@ export function ExpensesView({
         )}
 
         {/* Mobile stacked cards */}
-        <div className="md:hidden divide-y divide-slate-200">
+        <div className="md:hidden divide-y divide-[#edf1ef]">
           {filteredExpenses.map((exp) => {
             const prop = properties.find((p) => p.id === exp.propertyId);
             const st = getEffectiveStatus(exp);
@@ -533,18 +537,18 @@ export function ExpensesView({
               <div key={exp.id} className="p-4 space-y-2.5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="font-semibold text-slate-900">{exp.title}</div>
-                    <div className="text-xs text-slate-500 mt-0.5">
+                    <div className="font-semibold text-[#0f1a17]">{exp.title}</div>
+                    <div className="text-xs text-[#6a7c76] mt-0.5">
                       {formatShortDate(exp.expenseDate)} · {prop?.name || ''}
                     </div>
                   </div>
-                  <div className="text-right font-mono tabular-nums font-semibold text-slate-900 shrink-0">
+                  <div className="text-right font-mono tabular-nums font-semibold text-[#0f1a17] shrink-0">
                     {formatBDT(exp.amount)}
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                  <span className="text-slate-600">
+                  <span className="text-[#52635e]">
                     {exp.category}
                     {exp.seasonTag !== 'Regular' && ` · ${exp.seasonTag}`}
                     {exp.vendor && ` · ${exp.vendor}`}
@@ -555,14 +559,14 @@ export function ExpensesView({
                   <span
                     className={
                       st === 'paid'
-                        ? 'text-emerald-700 font-medium'
-                        : 'text-amber-700 font-medium'
+                        ? 'text-[#065f46] font-semibold'
+                        : 'text-[#b45309] font-semibold'
                     }
                   >
                     {st === 'paid' ? 'Paid' : 'Pending'}
                   </span>
-                  <span className="text-slate-300" aria-hidden="true">·</span>
-                  <span className={deduct ? 'text-slate-600' : 'text-slate-400'}>
+                  <span className="text-[#dce4e0]" aria-hidden="true">·</span>
+                  <span className={deduct ? 'text-[#52635e]' : 'text-[#6a7c76]'}>
                     {deduct ? 'Deducts from owner' : 'Not on owner stmt'}
                   </span>
                 </div>
@@ -572,7 +576,7 @@ export function ExpensesView({
                     <button
                       type="button"
                       onClick={() => onToggleExpenseStatus(exp)}
-                      className="flex-1 inline-flex items-center justify-center gap-1 min-h-[40px] px-3 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md hover:bg-emerald-100 whitespace-nowrap"
+                      className="flex-1 inline-flex items-center justify-center gap-1 min-h-[40px] px-3 text-xs font-semibold text-[#065f46] bg-[#ecfdf5] border border-[#a7f3d0] rounded-lg hover:bg-[#d1fae5] whitespace-nowrap"
                     >
                       <Check className="w-3.5 h-3.5" />
                       Mark Paid
@@ -581,7 +585,7 @@ export function ExpensesView({
                   <button
                     type="button"
                     onClick={() => openEdit(exp)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 text-xs font-medium text-[#33413d] bg-white border border-[#dce4e0] rounded-lg hover:bg-[#f4f6f5]"
                   >
                     <Pencil className="w-3.5 h-3.5" />
                     Edit
@@ -589,7 +593,7 @@ export function ExpensesView({
                   <button
                     type="button"
                     onClick={() => onDeleteExpense(exp)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-md hover:bg-red-50"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 text-xs font-medium text-[#b91c1c] bg-white border border-red-200 rounded-lg hover:bg-red-50"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Delete
@@ -601,7 +605,7 @@ export function ExpensesView({
 
           {filteredExpenses.length === 0 && (
             <div className="p-6 text-center space-y-3">
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-[#6a7c76]">
                 {monthExpensesAllCats.length === 0
                   ? `No expenses logged for ${formatBillingMonth(selectedMonth)}.`
                   : 'No expenses match your current filter or search.'}
@@ -611,7 +615,7 @@ export function ExpensesView({
                   <button
                     type="button"
                     onClick={openNew}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800"
+                    className="ui-btn-primary inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 text-xs rounded-lg"
                   >
                     <Plus className="w-4 h-4" />
                     Add First Expense
@@ -621,7 +625,7 @@ export function ExpensesView({
                       type="button"
                       disabled={copying}
                       onClick={handleCopyLastMonth}
-                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-50"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 text-xs font-medium text-[#33413d] bg-white border border-[#dce4e0] rounded-lg hover:bg-[#f4f6f5] disabled:opacity-50"
                     >
                       <Copy className="w-4 h-4" />
                       Copy {prevMonthCount} from {formatBillingMonth(prevMonth)}
@@ -636,7 +640,7 @@ export function ExpensesView({
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
+              <tr className="border-b border-[#e8ede9] bg-[#f8faf9] text-xs font-medium text-[#52635e]">
                 <th className="text-left px-5 py-2.5">Date</th>
                 <th className="text-left px-3 py-2.5">Title &amp; Details</th>
                 <th className="text-left px-3 py-2.5">Property</th>
@@ -645,55 +649,55 @@ export function ExpensesView({
                 <th className="text-right px-5 py-2.5">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#edf1ef]">
               {filteredExpenses.map((exp) => {
                 const prop = properties.find((p) => p.id === exp.propertyId);
                 const st = getEffectiveStatus(exp);
                 const deduct = getEffectiveDeduct(exp);
                 return (
-                  <tr key={exp.id} className="hover:bg-slate-50">
-                    <td className="px-5 py-2.5 text-xs text-slate-600 whitespace-nowrap">
+                  <tr key={exp.id} className="hover:bg-[#f8faf9] transition-colors">
+                    <td className="px-5 py-3 text-xs text-[#52635e] whitespace-nowrap">
                       {formatShortDate(exp.expenseDate)}
                     </td>
-                    <td className="px-3 py-2.5">
-                      <div className="font-medium text-slate-900">{exp.title}</div>
-                      <div className="text-xs text-slate-500">
+                    <td className="px-3 py-3">
+                      <div className="font-medium text-[#0f1a17]">{exp.title}</div>
+                      <div className="text-xs text-[#6a7c76]">
                         {exp.category}
                         {exp.seasonTag !== 'Regular' && ` · ${exp.seasonTag}`}
                         {exp.vendor && ` · ${exp.vendor}`}
                       </div>
                     </td>
-                    <td className="px-3 py-2.5 text-xs text-slate-600 whitespace-nowrap">
+                    <td className="px-3 py-3 text-xs text-[#52635e] whitespace-nowrap">
                       {prop?.name || ''}
                     </td>
-                    <td className="px-3 py-2.5 text-xs whitespace-nowrap">
+                    <td className="px-3 py-3 text-xs whitespace-nowrap">
                       <span
                         className={
                           st === 'paid'
-                            ? 'text-emerald-700 font-medium'
-                            : 'text-amber-700 font-medium'
+                            ? 'text-[#065f46] font-semibold'
+                            : 'text-[#b45309] font-semibold'
                         }
                       >
                         {st === 'paid' ? 'Paid' : 'Pending'}
                       </span>
-                      <span className="text-slate-300 mx-1.5" aria-hidden="true">
+                      <span className="text-[#dce4e0] mx-1.5" aria-hidden="true">
                         ·
                       </span>
-                      <span className={deduct ? 'text-slate-600' : 'text-slate-400'}>
+                      <span className={deduct ? 'text-[#52635e]' : 'text-[#6a7c76]'}>
                         {deduct ? 'Deducts from owner' : 'Not on owner stmt'}
                       </span>
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono tabular-nums font-semibold text-slate-900 whitespace-nowrap">
+                    <td className="px-3 py-3 text-right font-mono tabular-nums font-semibold text-[#0f1a17] whitespace-nowrap">
                       {formatBDT(exp.amount)}
                     </td>
-                    <td className="px-5 py-2.5 text-right whitespace-nowrap">
+                    <td className="px-5 py-3 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
                         {st === 'pending' && (
                           <button
                             type="button"
                             onClick={() => onToggleExpenseStatus(exp)}
                             title="Mark Paid"
-                            className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-emerald-700 border border-emerald-200 rounded hover:bg-emerald-50 whitespace-nowrap"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#065f46] bg-[#ecfdf5] border border-[#a7f3d0] rounded-md hover:bg-[#d1fae5] whitespace-nowrap"
                           >
                             <Check className="w-3.5 h-3.5" />
                             Mark Paid
@@ -703,7 +707,7 @@ export function ExpensesView({
                           type="button"
                           onClick={() => openEdit(exp)}
                           title="Edit expense"
-                          className="p-1 text-slate-500 hover:text-blue-700"
+                          className="p-1.5 text-[#52635e] hover:text-[#065f46] hover:bg-[#ecfdf5] rounded-md transition-colors"
                         >
                           <Pencil className="w-4 h-4" />
                         </button>
@@ -711,7 +715,7 @@ export function ExpensesView({
                           type="button"
                           onClick={() => onDeleteExpense(exp)}
                           title="Delete expense"
-                          className="p-1 text-slate-500 hover:text-red-700"
+                          className="p-1.5 text-[#52635e] hover:text-[#b91c1c] hover:bg-red-50 rounded-md transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -724,7 +728,7 @@ export function ExpensesView({
               {filteredExpenses.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-5 py-10 text-center space-y-3">
-                    <p className="text-sm text-slate-500">
+                    <p className="text-sm text-[#6a7c76]">
                       {monthExpensesAllCats.length === 0
                         ? `No expenses logged for ${formatBillingMonth(selectedMonth)}.`
                         : 'No expenses match your current filter or search.'}
@@ -734,7 +738,7 @@ export function ExpensesView({
                         <button
                           type="button"
                           onClick={openNew}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800"
+                          className="ui-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs rounded-lg"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           Add First Expense
@@ -744,7 +748,7 @@ export function ExpensesView({
                             type="button"
                             disabled={copying}
                             onClick={handleCopyLastMonth}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#33413d] bg-white border border-[#dce4e0] rounded-lg hover:bg-[#f4f6f5] disabled:opacity-50"
                           >
                             <Copy className="w-3.5 h-3.5" />
                             Copy {prevMonthCount} from {formatBillingMonth(prevMonth)}
@@ -763,15 +767,15 @@ export function ExpensesView({
       {/* Add / Edit Expense Modal */}
       {modalOpen && (
         <div className="modal-backdrop">
-          <div className="modal-panel sm:max-w-lg">
+          <div className="modal-panel sm:max-w-lg animate-panel-settle">
             <div className="modal-header">
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="font-display text-base font-semibold text-[#0f1a17]">
                 {editing ? 'Edit Expense' : 'Record Expense'}
               </h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-md hover:bg-slate-100"
+                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-[#52635e] hover:text-[#0f1a17] rounded-lg hover:bg-[#e8ede9] transition-colors"
                 aria-label="Close expense modal"
               >
                 <X className="w-5 h-5" />
@@ -781,12 +785,12 @@ export function ExpensesView({
               <div className="modal-body space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block sm:col-span-2">
-                  <span className="text-xs font-medium text-slate-700">Property</span>
+                  <span className="text-xs font-medium text-[#33413d]">Property</span>
                   <select
                     value={propId}
                     onChange={(e) => setPropId(e.target.value)}
                     required
-                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-md bg-white"
+                    className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
                   >
                     {properties.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -796,11 +800,11 @@ export function ExpensesView({
                   </select>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Category</span>
+                  <span className="text-xs font-medium text-[#33413d]">Category</span>
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value as ExpenseCategory)}
-                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-md bg-white"
+                    className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
                   >
                     {CATEGORIES.map((c) => (
                       <option key={c} value={c}>
@@ -810,11 +814,11 @@ export function ExpensesView({
                   </select>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Season Tag</span>
+                  <span className="text-xs font-medium text-[#33413d]">Season Tag</span>
                   <select
                     value={seasonTag}
                     onChange={(e) => setSeasonTag(e.target.value as SeasonTag)}
-                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-md bg-white"
+                    className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
                   >
                     <option value="Regular">Regular</option>
                     <option value="Winter">Winter</option>
@@ -822,67 +826,67 @@ export function ExpensesView({
                   </select>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Billing Month</span>
+                  <span className="text-xs font-medium text-[#33413d]">Billing Month</span>
                   <input
                     type="month"
                     value={billingMonth}
                     onChange={(e) => setBillingMonth(e.target.value)}
                     required
-                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Expense Date</span>
+                  <span className="text-xs font-medium text-[#33413d]">Expense Date</span>
                   <input
                     type="date"
                     value={expenseDate}
                     onChange={(e) => setExpenseDate(e.target.value)}
                     required
-                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block sm:col-span-2">
-                  <span className="text-xs font-medium text-slate-700">Title / Description</span>
+                  <span className="text-xs font-medium text-[#33413d]">Title / Description</span>
                   <input
                     type="text"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="e.g., Holding Property Tax or Water Pump Repair"
                     required
-                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Amount (৳)</span>
+                  <span className="text-xs font-medium text-[#33413d]">Amount (৳)</span>
                   <input
                     type="number"
                     min={0}
                     value={amount}
                     onChange={(e) => setAmount(Number(e.target.value))}
                     required
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Vendor / Authority</span>
+                  <span className="text-xs font-medium text-[#33413d]">Vendor / Authority</span>
                   <input
                     type="text"
                     value={vendor}
                     onChange={(e) => setVendor(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
                   />
                 </label>
               </div>
 
               <div className="pt-1 space-y-2.5">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs font-medium text-slate-700">Payment Status</span>
-                  <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md">
+                  <span className="text-xs font-medium text-[#33413d]">Payment Status</span>
+                  <div className="flex items-center gap-1 p-0.5 bg-[#f4f6f5] border border-[#e8ede9] rounded-lg">
                     <button
                       type="button"
                       onClick={() => setStatus('paid')}
-                      className={`px-3 py-1 text-xs font-medium rounded whitespace-nowrap ${
-                        status === 'paid' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                      className={`px-3 py-1 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
+                        status === 'paid' ? 'bg-white text-[#065f46] font-semibold' : 'text-[#52635e]'
                       }`}
                     >
                       Paid
@@ -890,10 +894,10 @@ export function ExpensesView({
                     <button
                       type="button"
                       onClick={() => setStatus('pending')}
-                      className={`px-3 py-1 text-xs font-medium rounded whitespace-nowrap ${
+                      className={`px-3 py-1 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
                         status === 'pending'
-                          ? 'bg-white text-amber-800 shadow-xs'
-                          : 'text-slate-600'
+                          ? 'bg-white text-[#b45309] font-semibold'
+                          : 'text-[#52635e]'
                       }`}
                     >
                       Pending
@@ -906,11 +910,11 @@ export function ExpensesView({
                     type="checkbox"
                     checked={deductFromOwner}
                     onChange={(e) => setDeductFromOwner(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300"
+                    className="mt-0.5 rounded border-[#dce4e0] accent-[#065f46]"
                   />
-                  <span className="text-xs text-slate-700 leading-snug">
+                  <span className="text-xs text-[#33413d] leading-snug">
                     Deduct from Owner Payout Statement
-                    <span className="block text-[11px] text-slate-500">
+                    <span className="block text-[11px] text-[#6a7c76]">
                       Uncheck for costs you cover yourself or bills not deducted from owner rent.
                     </span>
                   </span>
@@ -918,12 +922,12 @@ export function ExpensesView({
               </div>
 
               <label className="block">
-                <span className="text-xs font-medium text-slate-700">Notes</span>
+                <span className="text-xs font-medium text-[#33413d]">Notes</span>
                 <textarea
                   rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-xs border border-slate-200 rounded-md"
+                  className="mt-1 w-full px-3 py-2 text-xs border border-[#dce4e0] rounded-lg"
                 />
               </label>
 
@@ -932,13 +936,13 @@ export function ExpensesView({
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="flex-1 sm:flex-none min-h-[44px] px-4 py-2 text-sm sm:text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-md hover:bg-slate-200"
+                  className="flex-1 sm:flex-none min-h-[44px] px-4 py-2 text-sm sm:text-xs font-medium text-[#33413d] bg-white border border-[#dce4e0] rounded-lg hover:bg-[#f4f6f5]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 sm:flex-none min-h-[44px] px-5 py-2 text-sm sm:text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800"
+                  className="ui-btn-primary flex-1 sm:flex-none min-h-[44px] px-5 py-2 text-sm sm:text-xs rounded-lg"
                 >
                   Save Expense
                 </button>
@@ -951,13 +955,13 @@ export function ExpensesView({
       {/* Edit Seasonal Utility Estimates Modal */}
       {budgetModalOpen && (
         <div className="modal-backdrop">
-          <div className="modal-panel sm:max-w-md">
+          <div className="modal-panel sm:max-w-md animate-panel-settle">
             <div className="modal-header">
-              <h2 className="text-base font-semibold text-slate-900">Edit Utility Estimates</h2>
+              <h2 className="font-display text-base font-semibold text-[#0f1a17]">Edit Utility Estimates</h2>
               <button
                 type="button"
                 onClick={() => setBudgetModalOpen(false)}
-                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-md hover:bg-slate-100"
+                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-[#52635e] hover:text-[#0f1a17] rounded-lg hover:bg-[#e8ede9] transition-colors"
                 aria-label="Close utility estimates modal"
               >
                 <X className="w-5 h-5" />
@@ -965,15 +969,15 @@ export function ExpensesView({
             </div>
             <form onSubmit={handleBudgetSubmit} className="flex-1 flex flex-col min-h-0">
               <div className="modal-body space-y-4">
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[#52635e]">
                 These estimates are reference targets for tracking rising bills. They are never automatically deducted from owner statements.
               </p>
               <label className="block">
-                <span className="text-xs font-medium text-slate-700">Property</span>
+                <span className="text-xs font-medium text-[#33413d]">Property</span>
                 <select
                   value={budgetPropId}
                   onChange={(e) => handleBudgetPropChange(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-md bg-white"
+                  className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
                 >
                   {properties.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -985,43 +989,43 @@ export function ExpensesView({
 
               <div className="grid grid-cols-2 gap-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Winter Electricity (৳)</span>
+                  <span className="text-xs font-medium text-[#33413d]">Winter Electricity (৳)</span>
                   <input
                     type="number"
                     min={0}
                     value={bWinElec}
                     onChange={(e) => setBWinElec(Number(e.target.value))}
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Winter Gas (৳)</span>
+                  <span className="text-xs font-medium text-[#33413d]">Winter Gas (৳)</span>
                   <input
                     type="number"
                     min={0}
                     value={bWinGas}
                     onChange={(e) => setBWinGas(Number(e.target.value))}
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Summer Electricity (৳)</span>
+                  <span className="text-xs font-medium text-[#33413d]">Summer Electricity (৳)</span>
                   <input
                     type="number"
                     min={0}
                     value={bSumElec}
                     onChange={(e) => setBSumElec(Number(e.target.value))}
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Summer Gas (৳)</span>
+                  <span className="text-xs font-medium text-[#33413d]">Summer Gas (৳)</span>
                   <input
                     type="number"
                     min={0}
                     value={bSumGas}
                     onChange={(e) => setBSumGas(Number(e.target.value))}
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-lg"
                   />
                 </label>
               </div>
@@ -1031,14 +1035,14 @@ export function ExpensesView({
                 <button
                   type="button"
                   onClick={() => setBudgetModalOpen(false)}
-                  className="flex-1 sm:flex-none min-h-[44px] px-4 py-2 text-sm sm:text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-md hover:bg-slate-200"
+                  className="flex-1 sm:flex-none min-h-[44px] px-4 py-2 text-sm sm:text-xs font-medium text-[#33413d] bg-white border border-[#dce4e0] rounded-lg hover:bg-[#f4f6f5]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingBudgets}
-                  className="flex-1 sm:flex-none min-h-[44px] px-5 py-2 text-sm sm:text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-60"
+                  className="ui-btn-primary flex-1 sm:flex-none min-h-[44px] px-5 py-2 text-sm sm:text-xs rounded-lg disabled:opacity-60"
                 >
                   {savingBudgets ? 'Saving...' : 'Save Estimates'}
                 </button>
