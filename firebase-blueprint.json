@@ -75,6 +75,8 @@
         "ownerPayoutAmount": { "type": "number" },
         "managerMarkup": { "type": "number" },
         "expectedTotal": { "type": "number" },
+        "waivedAmount": { "type": "number" },
+        "waiveReason": { "type": "string", "maxLength": 240 },
         "paymentMethod": { "type": "string", "enum": ["cash", "bank", "bkash", "nagad", "cheque"] },
         "status": { "type": "string", "enum": ["paid", "partial", "overdue"] },
         "tenantNote": { "type": "string", "maxLength": 400 },
