@@ -258,35 +258,35 @@ export function UnitsLeasesView({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-fade-in">
       {/* Occupancy Summary Strip */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs text-slate-500">Total Units / Shops</p>
-          <p className="text-2xl font-mono tabular-nums font-semibold text-slate-900 mt-1">
+        <div className="ui-card p-5">
+          <p className="text-xs font-medium text-[#52635e]">Total Units / Shops</p>
+          <p className="text-2xl font-mono tabular-nums font-semibold text-[#0f1a17] mt-1.5">
             {summary.total}
           </p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs text-slate-500">Occupancy Rate</p>
-          <p className="text-2xl font-mono tabular-nums font-semibold text-emerald-700 mt-1">
+        <div className="ui-card p-5">
+          <p className="text-xs font-medium text-[#52635e]">Occupancy Rate</p>
+          <p className="text-2xl font-mono tabular-nums font-semibold text-[#065f46] mt-1.5">
             {summary.rate.toFixed(1)}%
           </p>
-          <p className="text-xs text-slate-500 mt-0.5">{summary.occupied} occupied · {summary.vacant} vacant</p>
+          <p className="text-xs text-[#6a7c76] mt-1">{summary.occupied} occupied · {summary.vacant} vacant</p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs text-slate-500">Potential Lost Revenue</p>
-          <p className="text-2xl font-mono tabular-nums font-semibold text-red-700 mt-1">
+        <div className="ui-card p-5">
+          <p className="text-xs font-medium text-[#52635e]">Potential Lost Revenue</p>
+          <p className="text-2xl font-mono tabular-nums font-semibold text-[#b91c1c] mt-1.5">
             {formatBDT(summary.lostRevenue)}
           </p>
-          <p className="text-xs text-slate-500 mt-0.5">Per month from vacant units</p>
+          <p className="text-xs text-[#6a7c76] mt-1">Per month from vacant units</p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-4 flex flex-col justify-between">
-          <p className="text-xs text-slate-500">Occupancy History ({selectedMonth})</p>
+        <div className="ui-card p-5 flex flex-col justify-between">
+          <p className="text-xs font-medium text-[#52635e]">Occupancy History ({selectedMonth})</p>
           <button
             type="button"
             onClick={onRecordSnapshot}
-            className="mt-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors"
+            className="mt-2.5 min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#065f46] bg-[#ecfdf5] border border-[#a7f3d0] hover:bg-[#d1fae5] rounded-lg transition-colors"
           >
             <Camera className="w-3.5 h-3.5" />
             Save Monthly Snapshot
@@ -295,18 +295,18 @@ export function UnitsLeasesView({
       </section>
 
       {/* Expandable Properties Strip */}
-      <section className="bg-white border border-slate-200 rounded-lg p-5">
-        <div className="flex items-center justify-between mb-3">
+      <section className="ui-card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">Portfolio Properties</h3>
-            <p className="text-xs text-slate-500">Expand anytime by adding new markets or residential buildings.</p>
+            <h3 className="font-display text-sm font-semibold text-[#0f1a17]">Portfolio Properties</h3>
+            <p className="text-xs text-[#6a7c76]">Expand anytime by adding new markets or residential buildings.</p>
           </div>
           <button
             type="button"
             onClick={openNewProperty}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-900 border border-slate-200 rounded-md hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[#0f1a17] bg-white border border-[#dce4e0] rounded-lg hover:bg-[#f4f6f5] transition-colors"
           >
-            <Building2 className="w-3.5 h-3.5" />
+            <Building2 className="w-3.5 h-3.5 text-[#065f46]" />
             Add Property
           </button>
         </div>
@@ -316,13 +316,13 @@ export function UnitsLeasesView({
             const pGross = pUnits.reduce((s, u) => s + getUnitExpectedTotal(u), 0);
             const pVacant = pUnits.filter((u) => u.status === 'vacant').length;
             return (
-              <div key={p.id} className="border border-slate-200 rounded-md p-3.5 flex items-start justify-between gap-3">
+              <div key={p.id} className="bg-[#f8faf9] border border-[#dce4e0] rounded-xl p-4 flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-sm font-semibold text-slate-900">{p.name}</p>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-sm font-semibold text-[#0f1a17]">{p.name}</p>
+                  <p className="text-xs text-[#6a7c76] mt-0.5">
                     {p.code} · Due {p.dueDay}th · {pUnits.length} units ({pVacant} vacant)
                   </p>
-                  <p className="text-xs font-mono tabular-nums text-slate-700 mt-1.5">
+                  <p className="text-xs font-mono tabular-nums text-[#33413d] font-medium mt-2">
                     Monthly Potential: {formatBDT(pGross)}
                   </p>
                 </div>
@@ -330,7 +330,7 @@ export function UnitsLeasesView({
                   type="button"
                   onClick={() => openEditProperty(p)}
                   aria-label={`Edit ${p.name}`}
-                  className="p-1.5 text-slate-400 hover:text-slate-900"
+                  className="p-1.5 text-[#6a7c76] hover:text-[#065f46] hover:bg-[#ecfdf5] rounded-lg transition-colors"
                 >
                   <Pencil className="w-4 h-4" />
                 </button>
@@ -341,16 +341,18 @@ export function UnitsLeasesView({
       </section>
 
       {/* Units & Lease Roll Table */}
-      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+      <section className="ui-card overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#e8ede9] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-1 p-1 bg-[#f4f6f5] border border-[#e8ede9] rounded-lg">
             {(['all', 'occupied', 'vacant'] as const).map((st) => (
               <button
                 key={st}
                 type="button"
                 onClick={() => setStatusFilter(st)}
-                className={`px-3 py-1 text-xs font-medium rounded-md capitalize ${
-                  statusFilter === st ? 'bg-white text-slate-900' : 'text-slate-600'
+                className={`px-3 py-1 text-xs font-medium rounded-md capitalize transition-colors ${
+                  statusFilter === st
+                    ? 'bg-white text-[#065f46] font-semibold shadow-[0_1px_2px_rgba(15,26,23,0.06)]'
+                    : 'text-[#52635e] hover:text-[#0f1a17]'
                 }`}
               >
                 {st}
@@ -360,7 +362,7 @@ export function UnitsLeasesView({
           <button
             type="button"
             onClick={openNewUnit}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 whitespace-nowrap"
+            className="ui-btn-primary inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 text-xs rounded-lg whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
             Add Unit / Shop
@@ -368,7 +370,7 @@ export function UnitsLeasesView({
         </div>
 
         {/* Mobile stacked cards */}
-        <div className="md:hidden divide-y divide-slate-200">
+        <div className="md:hidden divide-y divide-[#edf1ef]">
           {scopedUnits.map((u) => {
             const prop = properties.find((p) => p.id === u.propertyId);
             const feesTotal = (u.utilityFee || 0) + sumExtraFees(u);
@@ -377,18 +379,18 @@ export function UnitsLeasesView({
               <div key={u.id} className="p-4 space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="font-semibold text-slate-900 truncate">{u.unitLabel}</div>
-                    <div className="text-xs text-slate-500">
+                    <div className="font-semibold text-[#0f1a17] truncate">{u.unitLabel}</div>
+                    <div className="text-xs text-[#6a7c76]">
                       {prop?.code || ''} · {u.section}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => onToggleUnitStatus(u)}
-                    className={`shrink-0 px-2.5 py-1 text-xs font-medium rounded-md border ${
+                    className={`shrink-0 px-2.5 py-1 text-xs font-semibold rounded-lg border transition-colors ${
                       u.status === 'occupied'
-                        ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                        : 'text-red-700 bg-red-50 border-red-200'
+                        ? 'text-[#065f46] bg-[#ecfdf5] border-[#a7f3d0]'
+                        : 'text-[#b91c1c] bg-red-50 border-red-200'
                     }`}
                   >
                     {u.status === 'occupied' ? 'Occupied' : 'Vacant'}
@@ -396,42 +398,42 @@ export function UnitsLeasesView({
                 </div>
 
                 <div className="text-xs">
-                  <div className="font-medium text-slate-900">
+                  <div className="font-medium text-[#0f1a17]">
                     {u.status === 'vacant' ? '— Vacant —' : u.tenantName || 'Unnamed'}
                   </div>
-                  <div className="text-slate-500">
+                  <div className="text-[#6a7c76]">
                     {u.businessName || ''}
                     {u.businessName && u.tenantPhone ? ' · ' : ''}
                     {u.tenantPhone || (!u.businessName ? 'No phone set' : '')}
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 bg-slate-50 border border-slate-200 rounded-md p-2.5 text-xs">
+                <div className="grid grid-cols-2 gap-2 bg-[#f8faf9] border border-[#dce4e0] rounded-lg p-2.5 text-xs">
                   <div>
-                    <div className="text-slate-500">Base Rent</div>
-                    <div className="font-mono tabular-nums font-medium text-slate-900">{formatBDT(u.baseRent)}</div>
+                    <div className="text-[#6a7c76]">Base Rent</div>
+                    <div className="font-mono tabular-nums font-medium text-[#0f1a17]">{formatBDT(u.baseRent)}</div>
                   </div>
                   <div>
-                    <div className="text-slate-500">Owner Rent</div>
-                    <div className="font-mono tabular-nums text-slate-700">{formatBDT(u.ownerBaseRent)}</div>
+                    <div className="text-[#6a7c76]">Owner Rent</div>
+                    <div className="font-mono tabular-nums text-[#33413d]">{formatBDT(u.ownerBaseRent)}</div>
                   </div>
                   <div>
-                    <div className="text-slate-500">Markup</div>
-                    <div className="font-mono tabular-nums font-medium text-blue-700">{formatBDT(markup)}</div>
+                    <div className="text-[#6a7c76]">Markup</div>
+                    <div className="font-mono tabular-nums font-medium text-[#1d4ed8]">{formatBDT(markup)}</div>
                   </div>
                   <div>
-                    <div className="text-slate-500">Total (+ {formatBDT(feesTotal)} fees)</div>
-                    <div className="font-mono tabular-nums font-semibold text-slate-900">{formatBDT(getUnitExpectedTotal(u))}</div>
+                    <div className="text-[#6a7c76]">Total (+ {formatBDT(feesTotal)} fees)</div>
+                    <div className="font-mono tabular-nums font-semibold text-[#0f1a17]">{formatBDT(getUnitExpectedTotal(u))}</div>
                   </div>
                 </div>
 
-                <div className="text-xs text-slate-600 space-y-0.5">
+                <div className="text-xs text-[#52635e] space-y-0.5">
                   <div>
                     {u.noticePeriodMonths} mo notice
                     {u.deedExpiryDate ? ` · Deed exp ${u.deedExpiryDate.slice(0, 7)}` : ''}
                   </div>
                   {((u.advancePaid || 0) > 0 || (u.advanceRequired || 0) > 0) && (
-                    <div className="font-mono text-[11px] text-emerald-700">
+                    <div className="font-mono text-[11px] text-[#065f46]">
                       Adv: {formatBDT(u.advancePaid || 0)}
                       {(u.advanceRequired || 0) > 0 ? ` / ${formatBDT(u.advanceRequired || 0)}` : ' paid'}
                       {u.advancePaidDate ? ` · ${u.advancePaidDate}` : ''}
@@ -443,7 +445,7 @@ export function UnitsLeasesView({
                   <button
                     type="button"
                     onClick={() => openEditUnit(u)}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 text-xs font-medium text-[#33413d] bg-white border border-[#dce4e0] rounded-lg hover:bg-[#f4f6f5]"
                   >
                     <Pencil className="w-3.5 h-3.5" />
                     Edit
@@ -451,7 +453,7 @@ export function UnitsLeasesView({
                   <button
                     type="button"
                     onClick={() => onDeleteUnit(u)}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-md hover:bg-red-50"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 text-xs font-medium text-[#b91c1c] bg-white border border-red-200 rounded-lg hover:bg-red-50"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Delete
@@ -461,7 +463,7 @@ export function UnitsLeasesView({
             );
           })}
           {scopedUnits.length === 0 && (
-            <div className="p-6 text-center text-xs text-slate-500">
+            <div className="p-6 text-center text-xs text-[#6a7c76]">
               No units match your current filter.
             </div>
           )}
@@ -470,7 +472,7 @@ export function UnitsLeasesView({
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
+              <tr className="border-b border-[#e8ede9] bg-[#f8faf9] text-xs font-medium text-[#52635e]">
                 <th className="text-left px-5 py-2.5">Unit / Section</th>
                 <th className="text-left px-3 py-2.5">Tenant / Phone</th>
                 <th className="text-left px-3 py-2.5">Status</th>
@@ -483,73 +485,73 @@ export function UnitsLeasesView({
                 <th className="text-right px-5 py-2.5">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#edf1ef]">
               {scopedUnits.map((u) => {
                 const prop = properties.find((p) => p.id === u.propertyId);
                 const feesTotal = (u.utilityFee || 0) + sumExtraFees(u);
                 const markup = getUnitDefaultMarkup(u);
                 return (
-                  <tr key={u.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-5 py-2.5">
-                      <div className="font-medium text-slate-900">{u.unitLabel}</div>
-                      <div className="text-xs text-slate-500">
+                  <tr key={u.id} className="hover:bg-[#f8faf9] transition-colors">
+                    <td className="px-5 py-3">
+                      <div className="font-medium text-[#0f1a17]">{u.unitLabel}</div>
+                      <div className="text-xs text-[#6a7c76]">
                         {prop?.code || ''} · {u.section}
                       </div>
                     </td>
-                    <td className="px-3 py-2.5">
-                      <div className="text-slate-900">{u.status === 'vacant' ? '— Vacant —' : u.tenantName || 'Unnamed'}</div>
-                      <div className="text-xs text-slate-500">
+                    <td className="px-3 py-3">
+                      <div className="text-[#0f1a17]">{u.status === 'vacant' ? '— Vacant —' : u.tenantName || 'Unnamed'}</div>
+                      <div className="text-xs text-[#6a7c76]">
                         {u.businessName || ''}
                         {u.businessName && u.tenantPhone ? ' · ' : ''}
                         {u.tenantPhone || (!u.businessName ? 'No phone set' : '')}
                       </div>
                     </td>
-                    <td className="px-3 py-2.5 text-xs whitespace-nowrap">
+                    <td className="px-3 py-3 text-xs whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => onToggleUnitStatus(u)}
-                        className={`font-medium underline underline-offset-2 ${
-                          u.status === 'occupied' ? 'text-emerald-700' : 'text-red-700'
+                        className={`font-semibold underline underline-offset-2 ${
+                          u.status === 'occupied' ? 'text-[#065f46]' : 'text-[#b91c1c]'
                         }`}
                       >
                         {u.status === 'occupied' ? 'Occupied' : 'Vacant'}
                       </button>
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-900">
+                    <td className="px-3 py-3 text-right font-mono tabular-nums text-[#0f1a17]">
                       {formatBDT(u.baseRent)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-600">
+                    <td className="px-3 py-3 text-right font-mono tabular-nums text-[#52635e]">
                       {formatBDT(u.ownerBaseRent)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-blue-700 font-medium">
+                    <td className="px-3 py-3 text-right font-mono tabular-nums text-[#1d4ed8] font-medium">
                       {formatBDT(markup)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-700">
+                    <td className="px-3 py-3 text-right font-mono tabular-nums text-[#33413d]">
                       {formatBDT(feesTotal)}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-mono tabular-nums font-semibold text-slate-900">
+                    <td className="px-3 py-3 text-right font-mono tabular-nums font-semibold text-[#0f1a17]">
                       {formatBDT(getUnitExpectedTotal(u))}
                     </td>
-                    <td className="px-3 py-2.5 text-xs text-slate-600 whitespace-nowrap">
+                    <td className="px-3 py-3 text-xs text-[#52635e] whitespace-nowrap">
                       <div>
                         {u.noticePeriodMonths} mo notice
                         {u.deedExpiryDate ? ` · Exp ${u.deedExpiryDate.slice(0, 7)}` : ''}
                       </div>
                       {((u.advancePaid || 0) > 0 || (u.advanceRequired || 0) > 0) && (
-                        <div className="font-mono text-[11px] text-emerald-700 mt-0.5">
+                        <div className="font-mono text-[11px] text-[#065f46] mt-0.5">
                           Adv: {formatBDT(u.advancePaid || 0)}
                           {(u.advanceRequired || 0) > 0 ? ` / ${formatBDT(u.advanceRequired || 0)}` : ' paid'}
                           {u.advancePaidDate ? ` · ${u.advancePaidDate}` : ''}
                         </div>
                       )}
                     </td>
-                    <td className="px-5 py-2.5 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-2">
+                    <td className="px-5 py-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => openEditUnit(u)}
                           title="Edit unit"
-                          className="p-1 text-slate-500 hover:text-blue-700"
+                          className="p-1.5 text-[#52635e] hover:text-[#065f46] hover:bg-[#ecfdf5] rounded-md transition-colors"
                         >
                           <Pencil className="w-4 h-4" />
                         </button>
@@ -557,7 +559,7 @@ export function UnitsLeasesView({
                           type="button"
                           onClick={() => onDeleteUnit(u)}
                           title="Delete unit"
-                          className="p-1 text-slate-500 hover:text-red-700"
+                          className="p-1.5 text-[#52635e] hover:text-[#b91c1c] hover:bg-red-50 rounded-md transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -574,15 +576,15 @@ export function UnitsLeasesView({
       {/* Unit Editor Modal */}
       {unitModalOpen && (
         <div className="modal-backdrop">
-          <div className="modal-panel sm:max-w-2xl">
+          <div className="modal-panel sm:max-w-2xl animate-panel-settle">
             <div className="modal-header">
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="font-display text-base font-semibold text-[#0f1a17]">
                 {editingUnit ? `Edit ${editingUnit.unitLabel}` : 'Add Unit / Shop'}
               </h2>
               <button
                 type="button"
                 onClick={() => setUnitModalOpen(false)}
-                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-md hover:bg-slate-100"
+                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-[#52635e] hover:text-[#0f1a17] rounded-lg hover:bg-[#e8ede9] transition-colors"
                 aria-label="Close unit editor"
               >
                 <X className="w-5 h-5" />
@@ -592,12 +594,12 @@ export function UnitsLeasesView({
               <div className="modal-body space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Property</span>
+                  <span className="text-xs font-medium text-[#33413d]">Property</span>
                   <select
                     value={uPropId}
                     onChange={(e) => setUPropId(e.target.value)}
                     required
-                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-md bg-white"
+                    className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
                   >
                     {properties.map((p) => (
                       <option key={p.id} value={p.id}>{p.name}</option>
@@ -605,33 +607,33 @@ export function UnitsLeasesView({
                   </select>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Section / Floor</span>
+                  <span className="text-xs font-medium text-[#33413d]">Section / Floor</span>
                   <input
                     type="text"
                     value={uSection}
                     onChange={(e) => setUSection(e.target.value)}
                     required
-                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Unit / Shop Label</span>
+                  <span className="text-xs font-medium text-[#33413d]">Unit / Shop Label</span>
                   <input
                     type="text"
                     value={uLabel}
                     onChange={(e) => setULabel(e.target.value)}
                     placeholder="e.g., Shop 19 or Unit 9"
                     required
-                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Type & Occupancy</span>
+                  <span className="text-xs font-medium text-[#33413d]">Type &amp; Occupancy</span>
                   <div className="mt-1 grid grid-cols-2 gap-2">
                     <select
                       value={uType}
                       onChange={(e) => setUType(e.target.value as UnitType)}
-                      className="px-2 py-2 text-sm border border-slate-200 rounded-md bg-white"
+                      className="px-2 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
                     >
                       <option value="commercial">Commercial</option>
                       <option value="residential">Residential</option>
@@ -639,7 +641,7 @@ export function UnitsLeasesView({
                     <select
                       value={uStatus}
                       onChange={(e) => setUStatus(e.target.value as UnitStatus)}
-                      className="px-2 py-2 text-sm border border-slate-200 rounded-md bg-white"
+                      className="px-2 py-2 text-sm border border-[#dce4e0] rounded-lg bg-white"
                     >
                       <option value="occupied">Occupied</option>
                       <option value="vacant">Vacant</option>
@@ -647,79 +649,79 @@ export function UnitsLeasesView({
                   </div>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Tenant Name</span>
+                  <span className="text-xs font-medium text-[#33413d]">Tenant Name</span>
                   <input
                     type="text"
                     value={uTenant}
                     onChange={(e) => setUTenant(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Tenant Phone (for SMS)</span>
+                  <span className="text-xs font-medium text-[#33413d]">Tenant Phone (for SMS)</span>
                   <input
                     type="text"
                     value={uPhone}
                     onChange={(e) => setUPhone(e.target.value)}
                     placeholder="01XXXXXXXXX"
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block sm:col-span-2">
-                  <span className="text-xs font-medium text-slate-700">Business Name (Optional)</span>
+                  <span className="text-xs font-medium text-[#33413d]">Business Name (Optional)</span>
                   <input
                     type="text"
                     value={uBiz}
                     onChange={(e) => setUBiz(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
                   />
                 </label>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-100">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[#e8ede9]">
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Tenant Base Rent (৳)</span>
+                  <span className="text-xs font-medium text-[#33413d]">Tenant Base Rent (৳)</span>
                   <input
                     type="number"
                     min={0}
                     value={uBaseRent}
                     onChange={(e) => setUBaseRent(Number(e.target.value))}
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Owner Agreed Rent (৳)</span>
+                  <span className="text-xs font-medium text-[#33413d]">Owner Agreed Rent (৳)</span>
                   <input
                     type="number"
                     min={0}
                     value={uOwnerRent}
                     onChange={(e) => setUOwnerRent(Number(e.target.value))}
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-lg"
                   />
-                  <span className="text-[11px] text-blue-700 font-mono">
+                  <span className="text-[11px] text-[#1d4ed8] font-mono">
                     Default markup: {formatBDT(uBaseRent - uOwnerRent)}
                   </span>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Fixed Utility / Elec (৳)</span>
+                  <span className="text-xs font-medium text-[#33413d]">Fixed Utility / Elec (৳)</span>
                   <input
                     type="number"
                     min={0}
                     value={uUtilityFee}
                     onChange={(e) => setUUtilityFee(Number(e.target.value))}
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-lg"
                   />
                 </label>
               </div>
 
               {/* Variable Fees per Unit */}
-              <div className="pt-3 border-t border-slate-100 space-y-2">
+              <div className="pt-3 border-t border-[#e8ede9] space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-800">Extra Variable Fees (per unit)</span>
+                  <span className="text-xs font-semibold text-[#0f1a17]">Extra Variable Fees (per unit)</span>
                   <button
                     type="button"
                     onClick={addVariableFeeRow}
-                    className="text-xs font-medium text-blue-700 hover:underline"
+                    className="text-xs font-semibold text-[#065f46] hover:underline"
                   >
                     + Add Fee Line
                   </button>
@@ -735,7 +737,7 @@ export function UnitsLeasesView({
                         )
                       }
                       placeholder="e.g., Water, Guard Fee, Cleaning"
-                      className="flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-md"
+                      className="flex-1 px-3 py-1.5 text-xs border border-[#dce4e0] rounded-lg"
                     />
                     <input
                       type="number"
@@ -748,12 +750,12 @@ export function UnitsLeasesView({
                           )
                         )
                       }
-                      className="w-28 px-3 py-1.5 text-xs font-mono border border-slate-200 rounded-md"
+                      className="w-28 px-3 py-1.5 text-xs font-mono border border-[#dce4e0] rounded-lg"
                     />
                     <button
                       type="button"
                       onClick={() => setUExtraFees((prev) => prev.filter((_, i) => i !== idx))}
-                      className="p-1 text-slate-400 hover:text-red-700"
+                      className="p-1 text-[#6a7c76] hover:text-[#b91c1c]"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -762,106 +764,118 @@ export function UnitsLeasesView({
               </div>
 
               {/* Lease & Deed Terms */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-100">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[#e8ede9]">
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Leave Notice (Months)</span>
+                  <span className="text-xs font-medium text-[#33413d]">Leave Notice (Months)</span>
                   <input
                     type="number"
                     min={0}
                     max={24}
                     value={uNotice}
                     onChange={(e) => setUNotice(Number(e.target.value))}
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Deed Expiry Date</span>
+                  <span className="text-xs font-medium text-[#33413d]">Deed Expiry Date</span>
                   <input
                     type="date"
                     value={uDeedExpiry}
                     onChange={(e) => setUDeedExpiry(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Proposed New Rent (৳)</span>
+                  <span className="text-xs font-medium text-[#33413d]">Proposed New Rent (৳)</span>
                   <input
                     type="number"
                     min={0}
                     value={uProposedRent}
                     onChange={(e) => setUProposedRent(Number(e.target.value))}
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Advance Required (৳)</span>
+                  <span className="text-xs font-medium text-[#33413d]">Advance Required (৳)</span>
                   <input
                     type="number"
                     min={0}
                     value={uAdvReq}
                     onChange={(e) => setUAdvReq(Number(e.target.value))}
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Advance Paid (৳)</span>
+                  <span className="text-xs font-medium text-[#33413d]">Advance Paid (৳)</span>
                   <input
                     type="number"
                     min={0}
                     value={uAdvPaid}
                     onChange={(e) => setUAdvPaid(Number(e.target.value))}
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <div className="flex flex-col justify-end">
-                  <span className="text-xs text-slate-500">Advance Balance Due</span>
-                  <p className="mt-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-md text-sm font-mono font-semibold text-slate-900">
+                  <span className="text-xs text-[#6a7c76]">Advance Balance Due</span>
+                  <p className="mt-1 px-3 py-2 bg-[#f8faf9] border border-[#dce4e0] rounded-lg text-sm font-mono font-semibold text-[#0f1a17]">
                     {formatBDT(Math.max(uAdvReq - uAdvPaid, 0))}
                   </p>
                 </div>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Advance Paid Date</span>
+                  <span className="text-xs font-medium text-[#33413d]">Advance Paid Date</span>
                   <input
                     type="date"
                     value={uAdvDate}
                     onChange={(e) => setUAdvDate(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block sm:col-span-2">
-                  <span className="text-xs font-medium text-slate-700">Advance Deposit Note / Receipt Ref</span>
+                  <span className="text-xs font-medium text-[#33413d]">Advance Deposit Note / Receipt Ref</span>
                   <input
                     type="text"
                     value={uAdvNote}
                     onChange={(e) => setUAdvNote(e.target.value)}
                     placeholder="e.g., Paid in cash / bank cheque ref, refundable on exit"
-                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
                   />
                 </label>
               </div>
 
-              <label className="block">
-                <span className="text-xs font-medium text-slate-700">Special Schedule / Agreement Note</span>
+              <div className="block">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#33413d]">Special Schedule / Agreement Note</span>
+                  {uNote.trim().length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setUNote('')}
+                      className="text-xs font-medium text-[#b91c1c] hover:underline whitespace-nowrap"
+                    >
+                      Clear Note
+                    </button>
+                  )}
+                </div>
                 <textarea
                   rows={2}
                   value={uNote}
                   onChange={(e) => setUNote(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-xs border border-slate-200 rounded-md"
+                  placeholder="Optional custom payment note or lease remark..."
+                  className="mt-1 w-full px-3 py-2 text-xs border border-[#dce4e0] rounded-lg"
                 />
-              </label>
+              </div>
 
               </div>
               <div className="modal-footer">
                 <button
                   type="button"
                   onClick={() => setUnitModalOpen(false)}
-                  className="flex-1 sm:flex-none min-h-[44px] px-4 py-2 text-sm sm:text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-md hover:bg-slate-200"
+                  className="flex-1 sm:flex-none min-h-[44px] px-4 py-2 text-sm sm:text-xs font-medium text-[#33413d] bg-white border border-[#dce4e0] rounded-lg hover:bg-[#f4f6f5]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 sm:flex-none min-h-[44px] px-5 py-2 text-sm sm:text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800"
+                  className="ui-btn-primary flex-1 sm:flex-none min-h-[44px] px-5 py-2 text-sm sm:text-xs rounded-lg"
                 >
                   {editingUnit ? 'Save Unit' : 'Create Unit'}
                 </button>
@@ -874,15 +888,15 @@ export function UnitsLeasesView({
       {/* Property Modal */}
       {propModalOpen && (
         <div className="modal-backdrop">
-          <div className="modal-panel sm:max-w-lg">
+          <div className="modal-panel sm:max-w-lg animate-panel-settle">
             <div className="modal-header">
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="font-display text-base font-semibold text-[#0f1a17]">
                 {editingProp ? `Edit ${editingProp.name}` : 'Add New Property'}
               </h2>
               <button
                 type="button"
                 onClick={() => setPropModalOpen(false)}
-                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-md hover:bg-slate-100"
+                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-[#52635e] hover:text-[#0f1a17] rounded-lg hover:bg-[#e8ede9] transition-colors"
                 aria-label="Close property editor"
               >
                 <X className="w-5 h-5" />
@@ -892,81 +906,81 @@ export function UnitsLeasesView({
               <div className="modal-body space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <label className="block sm:col-span-2">
-                  <span className="text-xs font-medium text-slate-700">Property Name</span>
+                  <span className="text-xs font-medium text-[#33413d]">Property Name</span>
                   <input
                     type="text"
                     value={pName}
                     onChange={(e) => setPName(e.target.value)}
                     required
-                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Code</span>
+                  <span className="text-xs font-medium text-[#33413d]">Code</span>
                   <input
                     type="text"
                     value={pCode}
                     onChange={(e) => setPCode(e.target.value)}
                     placeholder="RPM"
                     required
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono uppercase border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm font-mono uppercase border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block sm:col-span-3">
-                  <span className="text-xs font-medium text-slate-700">Address</span>
+                  <span className="text-xs font-medium text-[#33413d]">Address</span>
                   <input
                     type="text"
                     value={pAddress}
                     onChange={(e) => setPAddress(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Owner Name</span>
+                  <span className="text-xs font-medium text-[#33413d]">Owner Name</span>
                   <input
                     type="text"
                     value={pOwnerName}
                     onChange={(e) => setPOwnerName(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Owner Phone</span>
+                  <span className="text-xs font-medium text-[#33413d]">Owner Phone</span>
                   <input
                     type="text"
                     value={pOwnerPhone}
                     onChange={(e) => setPOwnerPhone(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-lg"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Due Day</span>
+                  <span className="text-xs font-medium text-[#33413d]">Due Day</span>
                   <input
                     type="number"
                     min={1}
                     max={28}
                     value={pDueDay}
                     onChange={(e) => setPDueDay(Number(e.target.value))}
-                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md"
+                    className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-lg"
                   />
                 </label>
               </div>
-              <div className="grid grid-cols-2 gap-3 pt-3 border-t border-slate-100">
+              <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[#e8ede9]">
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Winter Elec Budget (৳)</span>
-                  <input type="number" min={0} value={pWinElec} onChange={(e) => setPWinElec(Number(e.target.value))} className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md" />
+                  <span className="text-xs font-medium text-[#33413d]">Winter Elec Budget (৳)</span>
+                  <input type="number" min={0} value={pWinElec} onChange={(e) => setPWinElec(Number(e.target.value))} className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-lg" />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Winter Gas Budget (৳)</span>
-                  <input type="number" min={0} value={pWinGas} onChange={(e) => setPWinGas(Number(e.target.value))} className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md" />
+                  <span className="text-xs font-medium text-[#33413d]">Winter Gas Budget (৳)</span>
+                  <input type="number" min={0} value={pWinGas} onChange={(e) => setPWinGas(Number(e.target.value))} className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-lg" />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Summer Elec Budget (৳)</span>
-                  <input type="number" min={0} value={pSumElec} onChange={(e) => setPSumElec(Number(e.target.value))} className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md" />
+                  <span className="text-xs font-medium text-[#33413d]">Summer Elec Budget (৳)</span>
+                  <input type="number" min={0} value={pSumElec} onChange={(e) => setPSumElec(Number(e.target.value))} className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-lg" />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-700">Summer Gas Budget (৳)</span>
-                  <input type="number" min={0} value={pSumGas} onChange={(e) => setPSumGas(Number(e.target.value))} className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md" />
+                  <span className="text-xs font-medium text-[#33413d]">Summer Gas Budget (৳)</span>
+                  <input type="number" min={0} value={pSumGas} onChange={(e) => setPSumGas(Number(e.target.value))} className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-lg" />
                 </label>
               </div>
               </div>
@@ -974,13 +988,13 @@ export function UnitsLeasesView({
                 <button
                   type="button"
                   onClick={() => setPropModalOpen(false)}
-                  className="flex-1 sm:flex-none min-h-[44px] px-4 py-2 text-sm sm:text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-md hover:bg-slate-200"
+                  className="flex-1 sm:flex-none min-h-[44px] px-4 py-2 text-sm sm:text-xs font-medium text-[#33413d] bg-white border border-[#dce4e0] rounded-lg hover:bg-[#f4f6f5]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 sm:flex-none min-h-[44px] px-5 py-2 text-sm sm:text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800"
+                  className="ui-btn-primary flex-1 sm:flex-none min-h-[44px] px-5 py-2 text-sm sm:text-xs rounded-lg"
                 >
                   {editingProp ? 'Save Property' : 'Create Property'}
                 </button>
