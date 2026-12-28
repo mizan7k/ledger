@@ -1,413 +1,379 @@
-import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
-import { getCurrentBillingMonth, getTodayISO } from './format';
+import { format, parseISO } from 'date-fns';
+import type { PaymentRecord, PropertyRecord, UnitRecord } from '../types';
+
+export function formatBDT(amount: number, showSign = false): string {
+  const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
+  const sign = safe < 0 ? '-' : showSign && safe > 0 ? '+' : '';
+  const absFormatted = Math.abs(safe).toLocaleString('en-US');
+  return `${sign}৳${absFormatted}`;
+}
+
+/** PDF-safe BDT formatter using standard ASCII characters supported by built-in PDF fonts. */
+export function formatPdfBDT(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
+  const sign = safe < 0 ? '-' : '';
+  return `${sign}BDT ${Math.abs(safe).toLocaleString('en-US')}`;
+}
+
+export function getCurrentBillingMonth(): string {
+  return format(new Date(), 'yyyy-MM');
+}
+
+export function getTodayISO(): string {
+  return format(new Date(), 'yyyy-MM-dd');
+}
+
+export function formatBillingMonth(ym: string): string {
+  try {
+    return format(parseISO(`${ym}-01`), 'MMMM yyyy');
+  } catch {
+    return ym;
+  }
+}
+
+export function formatShortDate(iso: string): string {
+  if (!iso) return '—';
+  try {
+    return format(parseISO(iso), 'dd MMM yyyy');
+  } catch {
+    return iso;
+  }
+}
+
+export function sumExtraFees(unit: UnitRecord): number {
+  if (!unit.extraVariableFees || unit.extraVariableFees.length === 0) return 0;
+  return unit.extraVariableFees.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+}
+
+export function getUnitExpectedTotal(unit: UnitRecord): number {
+  return (Number(unit.baseRent) || 0) + (Number(unit.utilityFee) || 0) + sumExtraFees(unit);
+}
+
+export function getUnitDefaultMarkup(unit: UnitRecord): number {
+  return (Number(unit.baseRent) || 0) - (Number(unit.ownerBaseRent) || 0);
+}
+
+export function getUnitOwnerExpectedTotal(unit: UnitRecord): number {
+  const ownerBase = Number(unit.ownerBaseRent) || 0;
+  return ownerBase > 0 ? ownerBase : Number(unit.baseRent) || 0;
+}
 
 /**
- * Seeds the initial Royal Plaza Market & Millennium Market portfolio records
- * in small sequential Firestore batches so every batch stays well under
- * Firestore's per-request security-rule lookup limit and parent properties
- * exist before child units, meters, and expenses are written.
+ * Pay-Owner-First allocation rule:
+ * Funds the unit's remaining owner-agreed share for the month first.
+ * Any amount collected above the remaining owner share is manager markup.
  */
-export async function seedBaselinePortfolio(ownerId: string, managerName: string): Promise<void> {
-  const billingMonth = getCurrentBillingMonth();
-  const today = getTodayISO();
+export function computeOwnerFirstAllocation(
+  unit: UnitRecord | undefined,
+  priorOwnerPaid: number,
+  paidNow: number
+): { ownerPayout: number; markup: number; ownerRemainingBefore: number } {
+  const safePaid = Math.max(Number(paidNow) || 0, 0);
+  if (!unit) {
+    return { ownerPayout: safePaid, markup: 0, ownerRemainingBefore: safePaid };
+  }
+  const ownerTarget = getUnitOwnerExpectedTotal(unit);
+  const ownerRemainingBefore = Math.max(ownerTarget - Math.max(Number(priorOwnerPaid) || 0, 0), 0);
+  const ownerPayout = Math.min(safePaid, ownerRemainingBefore);
+  const markup = safePaid - ownerPayout;
+  return { ownerPayout, markup, ownerRemainingBefore };
+}
 
-  const royalId = 'prop-royal-plaza';
-  const millId = 'prop-millennium-market';
+export interface UnitMonthBalance {
+  expected: number;
+  paid: number;
+  waived: number;
+  settled: number;
+  balance: number;
+  ownerExpected: number;
+  ownerPaid: number;
+  ownerDue: number;
+  ownerPayout: number;
+  markup: number;
+  state: 'paid' | 'partial' | 'unpaid';
+  waiveReasons: string[];
+  latestPayment: PaymentRecord | null;
+}
 
-  const commitBatch = async (
-    stepName: string,
-    build: (batch: ReturnType<typeof writeBatch>, now: ReturnType<typeof serverTimestamp>) => void
-  ) => {
-    try {
-      const batch = writeBatch(db);
-      build(batch, serverTimestamp());
-      await batch.commit();
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, stepName);
-    }
+export function computeUnitMonthBalance(
+  unit: UnitRecord,
+  unitMonthPayments: PaymentRecord[]
+): UnitMonthBalance {
+  const expected = getUnitExpectedTotal(unit);
+  const ownerExpected = getUnitOwnerExpectedTotal(unit);
+  const paid = unitMonthPayments.reduce((s, p) => s + (Number(p.tenantTotalPaid) || 0), 0);
+  const waived = unitMonthPayments.reduce((s, p) => s + (Number(p.waivedAmount) || 0), 0);
+  const ownerPayout = unitMonthPayments.reduce((s, p) => s + (Number(p.ownerPayoutAmount) || 0), 0);
+  const markup = unitMonthPayments.reduce((s, p) => s + (Number(p.managerMarkup) || 0), 0);
+  const settled = paid + waived;
+  const balance = Math.max(expected - settled, 0);
+  const state: 'paid' | 'partial' | 'unpaid' =
+    expected > 0 && settled >= expected ? 'paid' : settled > 0 ? 'partial' : 'unpaid';
+  // A unit-month fully settled via waiver carries zero remaining owner due
+  const ownerDue =
+    balance === 0 ? 0 : Math.max(ownerExpected - ownerPayout - waived, 0);
+  const waiveReasons = unitMonthPayments
+    .map((p) => (p.waiveReason || '').trim())
+    .filter(Boolean);
+  const latestPayment = unitMonthPayments
+    .slice()
+    .sort((a, b) => (b.paymentDate || '').localeCompare(a.paymentDate || ''))[0] || null;
+  return {
+    expected,
+    paid,
+    waived,
+    settled,
+    balance,
+    ownerExpected,
+    ownerPaid: ownerPayout,
+    ownerDue,
+    ownerPayout,
+    markup,
+    state,
+    waiveReasons,
+    latestPayment,
   };
+}
 
-  // Batch 1: Parent properties first (so subsequent security-rule ownership checks always find them)
-  await commitBatch('properties', (batch, now) => {
-    batch.set(doc(db, 'properties', royalId), {
-      ownerId,
-      name: 'Royal Plaza Market',
-      code: 'RPM',
-      address: 'Royal Plaza Market Complex',
-      ownerName: 'Property Owner',
-      ownerPhone: '',
-      dueDay: 10,
-      winterElectricityBudget: 9000,
-      winterGasBudget: 6000,
-      summerElectricityBudget: 12000,
-      summerGasBudget: 5000,
-      defaultResidentialNoticeMonths: 1,
-      defaultCommercialNoticeMonths: 3,
-      notes: 'Final payment due date is the 10th of each month. Residential: 1 month notice. Commercial: 3 months notice.',
-      createdAt: now,
-      updatedAt: now,
+export interface ReceiptDueBreakdown {
+  monthlyExpected: number;
+  priorPaid: number;
+  paidNow: number;
+  waivedTotal: number;
+  remainingDue: number;
+}
+
+/**
+ * Computes chronological balance breakdown as of a specific payment receipt.
+ * Matches the active markup visibility mode so zero markup leaks when hidden.
+ */
+export function computeReceiptDueBreakdown(
+  unit: UnitRecord | undefined,
+  payment: PaymentRecord,
+  allPayments: PaymentRecord[],
+  withoutMarkup = false
+): ReceiptDueBreakdown {
+  const unitMonthPays = allPayments
+    .filter((p) => p.unitId === payment.unitId && p.billingMonth === payment.billingMonth)
+    .sort((a, b) => {
+      const dateCmp = (a.paymentDate || '').localeCompare(b.paymentDate || '');
+      if (dateCmp !== 0) return dateCmp;
+      return (a.id || '').localeCompare(b.id || '');
     });
 
-    batch.set(doc(db, 'properties', millId), {
-      ownerId,
-      name: 'Millennium Market',
-      code: 'MM',
-      address: 'Millennium Market (Shops 12 & 13)',
-      ownerName: 'Property Owner',
-      ownerPhone: '',
-      dueDay: 10,
-      winterElectricityBudget: 0,
-      winterGasBudget: 0,
-      summerElectricityBudget: 0,
-      summerGasBudget: 0,
-      defaultResidentialNoticeMonths: 1,
-      defaultCommercialNoticeMonths: 3,
-      notes: 'Current deed expires December 2028. Proposed renewal: 25,000/month with 500,000 advance deposit.',
-      createdAt: now,
-      updatedAt: now,
-    });
-  });
+  const idx = unitMonthPays.findIndex((p) => p.id === payment.id);
+  const priorPays = idx > 0 ? unitMonthPays.slice(0, idx) : [];
 
-  // Batch 2: Residential Section — House at the Back (8 Units, Monthly Total: 46,000)
-  const residentialUnits = [
-    { id: 'rpm-res-1', label: 'Unit 1', rent: 4500 },
-    { id: 'rpm-res-2', label: 'Unit 2', rent: 6500 },
-    { id: 'rpm-res-3', label: 'Unit 3', rent: 6500 },
-    { id: 'rpm-res-4', label: 'Unit 4', rent: 6500 },
-    { id: 'rpm-res-5', label: 'Unit 5', rent: 4500 },
-    { id: 'rpm-res-6', label: 'Unit 6', rent: 5000 },
-    { id: 'rpm-res-7', label: 'Unit 7', rent: 6000 },
-    { id: 'rpm-res-8', label: 'Unit 8', rent: 6500 },
-  ];
+  const tenantExpected = unit ? getUnitExpectedTotal(unit) : Number(payment.expectedTotal) || 0;
+  const tenantPriorPaid = priorPays.reduce((s, p) => s + (Number(p.tenantTotalPaid) || 0), 0);
+  const priorWaived = priorPays.reduce((s, p) => s + (Number(p.waivedAmount) || 0), 0);
+  const waivedNow = Number(payment.waivedAmount) || 0;
+  const waivedTotal = priorWaived + waivedNow;
+  const tenantPaidNow = Number(payment.tenantTotalPaid) || 0;
+  const tenantRemainingDue = Math.max(
+    tenantExpected - (tenantPriorPaid + tenantPaidNow + waivedTotal),
+    0
+  );
 
-  await commitBatch('units_residential', (batch, now) => {
-    residentialUnits.forEach((u, idx) => {
-      batch.set(doc(db, 'units', u.id), {
-        ownerId,
-        propertyId: royalId,
-        section: 'House at the Back',
-        unitType: 'residential',
-        unitLabel: u.label,
-        tenantName: `${u.label} Tenant`,
-        tenantPhone: '',
-        businessName: '',
-        status: 'occupied',
-        baseRent: u.rent,
-        ownerBaseRent: u.rent,
-        utilityFee: 0,
-        extraVariableFees: [],
-        noticePeriodMonths: 1,
-        deedStartDate: '',
-        deedExpiryDate: '',
-        proposedNewRent: 0,
-        advanceRequired: 0,
-        advancePaid: 0,
-        scheduleNote: '1 month leave notice policy. Due by the 10th of each month.',
-        sortOrder: 10 + idx,
-        createdAt: now,
-        updatedAt: now,
+  if (!withoutMarkup) {
+    return {
+      monthlyExpected: tenantExpected,
+      priorPaid: tenantPriorPaid,
+      paidNow: tenantPaidNow,
+      waivedTotal,
+      remainingDue: tenantRemainingDue,
+    };
+  }
+
+  const ownerExpected = unit ? getUnitOwnerExpectedTotal(unit) : Number(payment.ownerPayoutAmount) || 0;
+  const ownerPriorPaid = priorPays.reduce((s, p) => s + (Number(p.ownerPayoutAmount) || 0), 0);
+  const ownerPaidNow = Number(payment.ownerPayoutAmount) || 0;
+  const ownerRemainingDue =
+    tenantRemainingDue === 0
+      ? 0
+      : Math.max(ownerExpected - (ownerPriorPaid + ownerPaidNow + waivedTotal), 0);
+
+  return {
+    monthlyExpected: ownerExpected,
+    priorPaid: ownerPriorPaid,
+    paidNow: ownerPaidNow,
+    waivedTotal,
+    remainingDue: ownerRemainingDue,
+  };
+}
+
+export function enumerateMonthsBetween(startYm: string, endYm: string): string[] {
+  if (!/^\d{4}-\d{2}$/.test(startYm) || !/^\d{4}-\d{2}$/.test(endYm)) return [];
+  if (startYm > endYm) return [];
+  const [sy, sm] = startYm.split('-').map(Number);
+  const [ey, em] = endYm.split('-').map(Number);
+  const result: string[] = [];
+  let y = sy;
+  let m = sm;
+  let guard = 0;
+  while ((y < ey || (y === ey && m <= em)) && guard < 36) {
+    result.push(`${y}-${String(m).padStart(2, '0')}`);
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+    guard += 1;
+  }
+  return result;
+}
+
+export interface OutstandingDueItem {
+  key: string;
+  unit: UnitRecord;
+  propertyName: string;
+  billingMonth: string;
+  dueDay: number;
+  dueState: 'past_due' | 'due_soon' | 'upcoming';
+  expected: number;
+  paid: number;
+  waived: number;
+  due: number;
+  ownerExpected: number;
+  ownerPaid: number;
+  ownerDue: number;
+  kind: 'partial' | 'unpaid';
+  waiveReasons: string[];
+  latestPayment: PaymentRecord | null;
+}
+
+/** Fresh portfolio baseline start month for unpaid due-payment tracking. */
+export const DEFAULT_DUES_START_MONTH = '2026-12';
+
+/**
+ * Returns every open partial or unpaid balance from DEFAULT_DUES_START_MONTH
+ * (December 2026) up through anchorMonth. Browsing earlier months never pulls
+ * in later months' dues, and pre-baseline months only appear if a partial
+ * payment record already exists for that unit-month.
+ */
+export function computeAllOutstandingDues(
+  units: UnitRecord[],
+  payments: PaymentRecord[],
+  properties: PropertyRecord[],
+  anchorMonth: string,
+  propertyIdFilter = 'all'
+): OutstandingDueItem[] {
+  const scopedUnits = units.filter(
+    (u) =>
+      u.status === 'occupied' &&
+      (propertyIdFilter === 'all' || u.propertyId === propertyIdFilter)
+  );
+  if (scopedUnits.length === 0) return [];
+
+  const monthSet = new Set<string>();
+
+  if (anchorMonth >= DEFAULT_DUES_START_MONTH) {
+    enumerateMonthsBetween(DEFAULT_DUES_START_MONTH, anchorMonth).forEach((m) =>
+      monthSet.add(m)
+    );
+  }
+
+  // Keep any recorded billing month <= anchorMonth so pre-baseline partial payments are never hidden
+  payments
+    .map((p) => p.billingMonth)
+    .filter((m) => /^\d{4}-\d{2}$/.test(m) && m <= anchorMonth)
+    .forEach((m) => monthSet.add(m));
+
+  const orderedMonths = Array.from(monthSet).sort();
+  const items: OutstandingDueItem[] = [];
+
+  for (const ym of orderedMonths) {
+    for (const unit of scopedUnits) {
+      const unitMonthPays = payments.filter((p) => p.unitId === unit.id && p.billingMonth === ym);
+      const bal = computeUnitMonthBalance(unit, unitMonthPays);
+      if (bal.balance <= 0) continue;
+
+      // Fresh start from December 2026: ignore retroactive unpaid months before baseline unless partially paid
+      if (ym < DEFAULT_DUES_START_MONTH && bal.state !== 'partial') continue;
+
+      const prop = properties.find((p) => p.id === unit.propertyId);
+      const dueDay = prop?.dueDay || 10;
+      const dueState = getDueDateStatus(ym, dueDay);
+
+      items.push({
+        key: `${ym}:${unit.id}`,
+        unit,
+        propertyName: prop?.name || '',
+        billingMonth: ym,
+        dueDay,
+        dueState,
+        expected: bal.expected,
+        paid: bal.paid,
+        waived: bal.waived,
+        due: bal.balance,
+        ownerExpected: bal.ownerExpected,
+        ownerPaid: bal.ownerPaid,
+        ownerDue: bal.ownerDue,
+        kind: bal.state === 'partial' ? 'partial' : 'unpaid',
+        waiveReasons: bal.waiveReasons,
+        latestPayment: bal.latestPayment,
       });
-    });
+    }
+  }
+
+  return items.sort((a, b) => {
+    const mCmp = a.billingMonth.localeCompare(b.billingMonth);
+    if (mCmp !== 0) return mCmp;
+    return b.due - a.due;
   });
+}
 
-  // Batch 3: Commercial Section — 1st Floor (Shops 1–10: 44,000 base + 500 electricity = 44,500)
-  const floor1Shops = [
-    { id: 'rpm-1f-1-2', label: 'Shops 1 & 2', tenant: 'Mubarok', biz: 'Furniture', rent: 10000, elec: 0 },
-    { id: 'rpm-1f-3', label: 'Shop 3', tenant: 'Shiblu', biz: '', rent: 5000, elec: 0 },
-    { id: 'rpm-1f-4', label: 'Shop 4', tenant: 'Rizbi', biz: '', rent: 5000, elec: 0 },
-    { id: 'rpm-1f-5', label: 'Shop 5', tenant: 'Dulal', biz: '', rent: 4000, elec: 0 },
-    { id: 'rpm-1f-6', label: 'Shop 6', tenant: 'Shop 6 Tenant', biz: '', rent: 1000, elec: 500 },
-    { id: 'rpm-1f-7', label: 'Shop 7', tenant: 'Pichhi Mubarok', biz: '', rent: 4000, elec: 0 },
-    { id: 'rpm-1f-8', label: 'Shop 8', tenant: 'Helal', biz: '', rent: 5000, elec: 0 },
-    { id: 'rpm-1f-9', label: 'Shop 9', tenant: 'Monnan', biz: '', rent: 5000, elec: 0 },
-    { id: 'rpm-1f-10', label: 'Shop 10', tenant: 'Liton', biz: '', rent: 5000, elec: 0 },
-  ];
+export function makeSafeId(prefix: string): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `${prefix}-${Date.now()}-${rand}`;
+}
 
-  await commitBatch('units_floor1', (batch, now) => {
-    floor1Shops.forEach((s, idx) => {
-      batch.set(doc(db, 'units', s.id), {
-        ownerId,
-        propertyId: royalId,
-        section: '1st Floor Commercial',
-        unitType: 'commercial',
-        unitLabel: s.label,
-        tenantName: s.tenant,
-        tenantPhone: '',
-        businessName: s.biz,
-        status: 'occupied',
-        baseRent: s.rent,
-        ownerBaseRent: s.rent,
-        utilityFee: s.elec,
-        extraVariableFees: [],
-        noticePeriodMonths: 3,
-        deedStartDate: '',
-        deedExpiryDate: '',
-        proposedNewRent: 0,
-        advanceRequired: 0,
-        advancePaid: 0,
-        scheduleNote: '3 month leave notice policy. Due by the 10th of each month.',
-        sortOrder: 30 + idx,
-        createdAt: now,
-        updatedAt: now,
-      });
-    });
-  });
+export function generateReceiptNumber(prefix = 'RPM'): string {
+  const ym = format(new Date(), 'yyMM');
+  const suffix = Math.floor(1000 + Math.random() * 9000);
+  return `${prefix.replace(/[^a-zA-Z0-9]/g, '').toUpperCase() || 'REC'}-${ym}-${suffix}`;
+}
 
-  // Batch 4: Commercial Section — 2nd Floor (Shops 11–18) + Millennium Market (Shops 12 & 13)
-  const floor2Shops = [
-    { id: 'rpm-2f-11', label: 'Shop 11', tenant: 'Bablu', biz: '', rent: 1500, elec: 200 },
-    { id: 'rpm-2f-12', label: 'Shop 12', tenant: 'Helal', biz: 'Parts Ref', rent: 3000, elec: 0 },
-    { id: 'rpm-2f-13-14', label: 'Shops 13 & 14', tenant: 'Aktar Sir', biz: '', rent: 4000, elec: 1000 },
-    { id: 'rpm-2f-15', label: 'Shop 15', tenant: 'Fridge Repair Shop', biz: 'Fridge Repair', rent: 3000, elec: 1000 },
-    { id: 'rpm-2f-16', label: 'Shop 16', tenant: 'Shimul', biz: 'Cosmetics', rent: 3000, elec: 1000 },
-    { id: 'rpm-2f-17', label: 'Shop 17', tenant: 'Kobiraj', biz: '', rent: 2000, elec: 500 },
-    { id: 'rpm-2f-18', label: 'Shop 18', tenant: 'Kawsar', biz: '', rent: 3000, elec: 800 },
-  ];
+export function interpolateSmsTemplate(
+  template: string,
+  vars: {
+    tenant: string;
+    unit: string;
+    property: string;
+    amount: string;
+    dueDate: string;
+    month: string;
+  }
+): string {
+  return template
+    .replaceAll('{tenant}', vars.tenant)
+    .replaceAll('{unit}', vars.unit)
+    .replaceAll('{property}', vars.property)
+    .replaceAll('{amount}', vars.amount)
+    .replaceAll('{dueDate}', vars.dueDate)
+    .replaceAll('{month}', vars.month);
+}
 
-  await commitBatch('units_floor2_and_mm', (batch, now) => {
-    floor2Shops.forEach((s, idx) => {
-      batch.set(doc(db, 'units', s.id), {
-        ownerId,
-        propertyId: royalId,
-        section: '2nd Floor Commercial',
-        unitType: 'commercial',
-        unitLabel: s.label,
-        tenantName: s.tenant,
-        tenantPhone: '',
-        businessName: s.biz,
-        status: 'occupied',
-        baseRent: s.rent,
-        ownerBaseRent: s.rent,
-        utilityFee: s.elec,
-        extraVariableFees: [],
-        noticePeriodMonths: 3,
-        deedStartDate: '',
-        deedExpiryDate: '',
-        proposedNewRent: 0,
-        advanceRequired: 0,
-        advancePaid: 0,
-        scheduleNote: '3 month leave notice policy. Due by the 10th of each month.',
-        sortOrder: 60 + idx,
-        createdAt: now,
-        updatedAt: now,
-      });
-    });
+export function getLastNMonths(count: number, anchorMonth?: string): string[] {
+  const base = anchorMonth ? parseISO(`${anchorMonth}-01`) : new Date();
+  const months: string[] = [];
+  for (let i = count - 1; i >= 0; i--) {
+    const d = new Date(base.getFullYear(), base.getMonth() - i, 1);
+    months.push(format(d, 'yyyy-MM'));
+  }
+  return months;
+}
 
-    batch.set(doc(db, 'units', 'mm-shops-12-13'), {
-      ownerId,
-      propertyId: millId,
-      section: 'Ground Floor Commercial',
-      unitType: 'commercial',
-      unitLabel: 'Shops 12 & 13',
-      tenantName: 'Anam',
-      tenantPhone: '',
-      businessName: 'Millennium Market Shops 12 & 13',
-      status: 'occupied',
-      baseRent: 13000,
-      ownerBaseRent: 13000,
-      utilityFee: 0,
-      extraVariableFees: [],
-      noticePeriodMonths: 3,
-      deedStartDate: '',
-      deedExpiryDate: '2028-12-31',
-      proposedNewRent: 25000,
-      advanceRequired: 500000,
-      advancePaid: 200000,
-      scheduleNote: 'Remaining advance balance due: 300,000.',
-      sortOrder: 1,
-      createdAt: now,
-      updatedAt: now,
-    });
-  });
-
-  // Batch 5: Prepaid Electricity Meters (3 House + 3 Shop) & Gas Meters (3 House)
-  const meters = [
-    {
-      id: 'mtr-elec-house-1',
-      utilityType: 'electricity',
-      groupLabel: 'House at the Back',
-      meterLabel: 'House Elec Meter 1',
-      connectedUnitIds: ['rpm-res-1', 'rpm-res-2', 'rpm-res-3'],
-    },
-    {
-      id: 'mtr-elec-house-2',
-      utilityType: 'electricity',
-      groupLabel: 'House at the Back',
-      meterLabel: 'House Elec Meter 2',
-      connectedUnitIds: ['rpm-res-4', 'rpm-res-5', 'rpm-res-6'],
-    },
-    {
-      id: 'mtr-elec-house-3',
-      utilityType: 'electricity',
-      groupLabel: 'House at the Back',
-      meterLabel: 'House Elec Meter 3',
-      connectedUnitIds: ['rpm-res-7', 'rpm-res-8'],
-    },
-    {
-      id: 'mtr-elec-shop-1',
-      utilityType: 'electricity',
-      groupLabel: 'Market Shops',
-      meterLabel: 'Shop Elec Meter 1',
-      connectedUnitIds: ['rpm-1f-1-2', 'rpm-1f-3', 'rpm-1f-4', 'rpm-1f-5', 'rpm-1f-6'],
-    },
-    {
-      id: 'mtr-elec-shop-2',
-      utilityType: 'electricity',
-      groupLabel: 'Market Shops',
-      meterLabel: 'Shop Elec Meter 2',
-      connectedUnitIds: ['rpm-1f-7', 'rpm-1f-8', 'rpm-1f-9', 'rpm-1f-10', 'rpm-2f-11', 'rpm-2f-12'],
-    },
-    {
-      id: 'mtr-elec-shop-3',
-      utilityType: 'electricity',
-      groupLabel: 'Market Shops',
-      meterLabel: 'Shop Elec Meter 3',
-      connectedUnitIds: ['rpm-2f-13-14', 'rpm-2f-15', 'rpm-2f-16', 'rpm-2f-17', 'rpm-2f-18'],
-    },
-    {
-      id: 'mtr-gas-house-1',
-      utilityType: 'gas',
-      groupLabel: 'House at the Back',
-      meterLabel: 'House Gas Meter 1',
-      connectedUnitIds: ['rpm-res-1', 'rpm-res-2', 'rpm-res-3'],
-    },
-    {
-      id: 'mtr-gas-house-2',
-      utilityType: 'gas',
-      groupLabel: 'House at the Back',
-      meterLabel: 'House Gas Meter 2',
-      connectedUnitIds: ['rpm-res-4', 'rpm-res-5', 'rpm-res-6'],
-    },
-    {
-      id: 'mtr-gas-house-3',
-      utilityType: 'gas',
-      groupLabel: 'House at the Back',
-      meterLabel: 'House Gas Meter 3',
-      connectedUnitIds: ['rpm-res-7', 'rpm-res-8'],
-    },
-  ];
-
-  await commitBatch('meters', (batch, now) => {
-    meters.forEach((m) => {
-      batch.set(doc(db, 'meters', m.id), {
-        ownerId,
-        propertyId: royalId,
-        utilityType: m.utilityType,
-        groupLabel: m.groupLabel,
-        meterLabel: m.meterLabel,
-        meterNumber: '',
-        provider: m.utilityType === 'electricity' ? 'Prepaid Electric' : 'Prepaid Gas',
-        currentBalance: 0,
-        lowBalanceThreshold: 1000,
-        connectedUnitIds: m.connectedUnitIds,
-        notes: 'Update meter number, current balance, and unit connections as needed.',
-        createdAt: now,
-        updatedAt: now,
-      });
-    });
-  });
-
-  // Batch 6: Baseline expenses, SMS templates, occupancy snapshots, and seeded flag
-  await commitBatch('baseline_extras_and_settings', (batch, now) => {
-    batch.set(doc(db, 'expenses', 'exp-baseline-elec'), {
-      ownerId,
-      propertyId: royalId,
-      category: 'Electricity',
-      seasonTag: 'Winter',
-      billingMonth,
-      expenseDate: today,
-      title: 'Royal Plaza Monthly Electricity (Winter Baseline)',
-      amount: 9000,
-      vendor: 'Electricity Utility Board',
-      notes: 'Winter baseline 9,000 (Summer benchmark: 12,000).',
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    batch.set(doc(db, 'expenses', 'exp-baseline-gas'), {
-      ownerId,
-      propertyId: royalId,
-      category: 'Gas',
-      seasonTag: 'Winter',
-      billingMonth,
-      expenseDate: today,
-      title: 'Royal Plaza Monthly Gas (Winter Baseline)',
-      amount: 6000,
-      vendor: 'Gas Distribution',
-      notes: 'Winter baseline 6,000 (Summer benchmark: 5,000).',
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    const templates = [
-      {
-        id: 'tpl-due-soon',
-        name: 'Due Date Reminder (Before 10th)',
-        category: 'due_soon',
-        body: 'Dear {tenant}, your rent for {unit} at {property} ({month}) of {amount} is due on {dueDate}. Please arrange payment on time. Thank you.',
-      },
-      {
-        id: 'tpl-late-rent',
-        name: 'Overdue Rent Notice (After 10th)',
-        category: 'late_rent',
-        body: 'Reminder: {tenant}, payment of {amount} for {unit} ({property}) for {month} is past the due date ({dueDate}). Kindly clear it urgently.',
-      },
-      {
-        id: 'tpl-payment-received',
-        name: 'Payment Received Confirmation',
-        category: 'payment_received',
-        body: 'Thank you {tenant}. We received {amount} for {unit} ({property}) for {month}. Your official rent receipt is ready.',
-      },
-    ];
-
-    templates.forEach((t) => {
-      batch.set(doc(db, 'smsTemplates', t.id), {
-        ownerId,
-        name: t.name,
-        category: t.category,
-        body: t.body,
-        createdAt: now,
-        updatedAt: now,
-      });
-    });
-
-    batch.set(doc(db, 'occupancySnapshots', `snap-rpm-${billingMonth}`), {
-      ownerId,
-      propertyId: royalId,
-      billingMonth,
-      totalUnits: 24,
-      occupiedUnits: 24,
-      vacantUnits: 0,
-      occupancyRate: 100,
-      lostMonthlyRevenue: 0,
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    batch.set(doc(db, 'occupancySnapshots', `snap-mm-${billingMonth}`), {
-      ownerId,
-      propertyId: millId,
-      billingMonth,
-      totalUnits: 1,
-      occupiedUnits: 1,
-      vacantUnits: 0,
-      occupancyRate: 100,
-      lostMonthlyRevenue: 0,
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    batch.set(doc(db, 'settings', ownerId), {
-      ownerId,
-      managerName: managerName || 'Property Manager',
-      managerPhone: '',
-      managerAddress: '',
-      portfolioTitle: 'Property Portfolio Ledger',
-      currencySymbol: '৳',
-      receiptPrefix: 'PPL',
-      seededBaseline: true,
-      updatedAt: now,
-    });
-  });
+export function getDueDateStatus(
+  billingMonth: string,
+  dueDay: number,
+  todayISO = getTodayISO()
+): 'past_due' | 'due_soon' | 'upcoming' {
+  const dueStr = `${billingMonth}-${String(Math.min(Math.max(dueDay, 1), 28)).padStart(2, '0')}`;
+  if (todayISO > dueStr) return 'past_due';
+  const diffDays = Math.ceil(
+    (parseISO(dueStr).getTime() - parseISO(todayISO).getTime()) / (1000 * 60 * 60 * 24)
+  );
+  if (diffDays <= 4) return 'due_soon';
+  return 'upcoming';
 }
