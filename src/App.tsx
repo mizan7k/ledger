@@ -78,6 +78,7 @@ import { SmsCenterView } from './components/SmsCenterView';
 import { SettingsView } from './components/SettingsView';
 import { PaymentModal } from './components/PaymentModal';
 import { PinLockScreen } from './components/PinLockScreen';
+import { DuesCheckerModal } from './components/DuesCheckerModal';
 
 const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof LayoutDashboard }> = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -117,6 +118,11 @@ export default function App() {
 
   // Payment modal state
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [duesCheckerOpen, setDuesCheckerOpen] = useState(false);
+  const [ledgerRequestedMode, setLedgerRequestedMode] = useState<'roll' | 'dues' | null>(null);
+  const [paymentInitialMonth, setPaymentInitialMonth] = useState<string | null>(null);
+  const [paymentCollectRemaining, setPaymentCollectRemaining] = useState(false);
+  const [paymentWaiveMode, setPaymentWaiveMode] = useState(false);
   const [paymentInitialUnit, setPaymentInitialUnit] = useState<UnitRecord | null>(null);
   const [editingPayment, setEditingPayment] = useState<PaymentRecord | null>(null);
 
@@ -509,7 +515,7 @@ export default function App() {
   async function handleSavePayment(
     data: Omit<PaymentRecord, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>,
     existingId?: string
-  ) {
+  ): Promise<PaymentRecord | void> {
     if (!user?.uid) return;
     const id = existingId || makeSafeId('pay');
     try {
@@ -525,6 +531,8 @@ export default function App() {
           ownerPayoutAmount: data.ownerPayoutAmount,
           managerMarkup: data.managerMarkup,
           expectedTotal: data.expectedTotal,
+          waivedAmount: data.waivedAmount || 0,
+          waiveReason: data.waiveReason || '',
           paymentMethod: data.paymentMethod,
           status: data.status,
           tenantNote: data.tenantNote || '',
@@ -541,6 +549,11 @@ export default function App() {
       }
       await loadPortfolio(user.uid);
       notify('success', existingId ? 'Payment updated.' : `Payment ${data.receiptNumber} recorded.`);
+      return {
+        id,
+        ownerId: user.uid,
+        ...data,
+      };
     } catch (err) {
       handleFirestoreError(err, existingId ? OperationType.UPDATE : OperationType.CREATE, `payments/${id}`);
     }
@@ -1046,17 +1059,27 @@ export default function App() {
     }
   }
 
-  function openPaymentModal(unit?: UnitRecord | null, edit?: PaymentRecord | null) {
+  function openPaymentModal(
+    unit?: UnitRecord | null,
+    edit?: PaymentRecord | null,
+    opts?: { billingMonth?: string; collectRemaining?: boolean; waiveMode?: boolean }
+  ) {
     setPaymentInitialUnit(unit || null);
     setEditingPayment(edit || null);
+    setPaymentInitialMonth(opts?.billingMonth || null);
+    setPaymentCollectRemaining(Boolean(opts?.collectRemaining));
+    setPaymentWaiveMode(Boolean(opts?.waiveMode));
     setPaymentModalOpen(true);
   }
 
   // Loading auth gate
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#edf1f5] flex items-center justify-center p-6">
-        <div className="text-sm text-slate-600">Connecting to cloud ledger...</div>
+      <div className="min-h-screen bg-[#f4f6f5] flex items-center justify-center p-6">
+        <div className="flex items-center gap-3 px-5 py-3.5 bg-white border border-[#dce4e0] rounded-xl shadow-[0_2px_10px_-2px_rgba(15,26,23,0.06)]">
+          <div className="w-2.5 h-2.5 rounded-full bg-[#065f46] animate-pulse" />
+          <span className="text-sm font-medium text-[#33413d]">Connecting to cloud ledger...</span>
+        </div>
       </div>
     );
   }
@@ -1064,31 +1087,47 @@ export default function App() {
   // Unauthenticated Entry View (one-time cloud connection required by database rules)
   if (!user) {
     return (
-      <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-white">
-        {/* Left / Top Photo Panel */}
-        <div className="relative h-56 sm:h-72 lg:h-auto lg:col-span-6 xl:col-span-7 overflow-hidden bg-slate-900">
+      <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#f4f6f5]">
+        {/* Left / Top Architectural Photo Panel */}
+        <div className="relative h-60 sm:h-72 lg:h-auto lg:col-span-6 xl:col-span-7 overflow-hidden bg-[#06382b]">
           <img
             src={`${import.meta.env.BASE_URL}assets/aistudio/Ali_Amjad_s_Clock__1164__2b849638.jpg`}
             alt="Ali Amjad's Clock tower"
             className="absolute inset-0 w-full h-full object-cover object-center"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-slate-950/50 via-transparent to-slate-950/35" />
+          <div className="absolute inset-0 bg-gradient-to-br from-[#022c22]/80 via-[#064e3b]/45 to-[#022c22]/75" />
           <div className="relative z-10 h-full flex flex-col justify-between p-6 lg:p-10 xl:p-12 text-white">
-            <div className="flex items-center gap-2.5 text-sm font-semibold tracking-tight drop-shadow-sm">
-              <Building2 className="w-5 h-5" />
-              <span>Property Portfolio Ledger</span>
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-white/15 backdrop-blur-sm border border-white/25 flex items-center justify-center">
+                <Building2 className="w-5 h-5 text-white" />
+              </div>
+              <span className="text-sm font-semibold tracking-tight drop-shadow-sm">
+                Property Portfolio Ledger
+              </span>
+            </div>
+
+            <div className="hidden lg:block max-w-md space-y-2.5">
+              <h2 className="font-display text-2xl xl:text-3xl font-semibold tracking-tight leading-snug text-white">
+                Calm, accurate accounting for every shop and floor.
+              </h2>
+              <p className="text-sm text-emerald-50/85 leading-relaxed">
+                Track rent collections, cross-month dues, prepaid meters, owner statements, and notarized leases in one place.
+              </p>
             </div>
           </div>
         </div>
 
-        {/* Right Minimal Connect Column */}
-        <div className="lg:col-span-6 xl:col-span-5 flex flex-col justify-center p-8 sm:p-12 lg:p-16 bg-white">
-          <div className="w-full max-w-sm mx-auto space-y-6">
+        {/* Right Sign-In Column */}
+        <div className="lg:col-span-6 xl:col-span-5 flex flex-col justify-center p-6 sm:p-12 lg:p-16 bg-[#f4f6f5]">
+          <div className="animate-panel-settle w-full max-w-sm mx-auto bg-white border border-[#dce4e0] rounded-2xl p-7 sm:p-8 shadow-[0_12px_36px_-12px_rgba(15,26,23,0.08)] space-y-6">
             <div className="space-y-2">
-              <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+              <div className="w-10 h-10 rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] flex items-center justify-center mb-4">
+                <Building2 className="w-5 h-5 text-[#065f46]" />
+              </div>
+              <h1 className="font-display text-2xl font-semibold tracking-tight text-[#0f1a17]">
                 Property Portfolio Ledger
               </h1>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-[#52635e] leading-relaxed">
                 Connect your Google account once on this device to load your cloud database.
               </p>
             </div>
@@ -1097,7 +1136,7 @@ export default function App() {
               type="button"
               disabled={signingIn}
               onClick={handleGoogleSignIn}
-              className="w-full flex items-center justify-center gap-3 px-4 py-3 text-sm font-medium text-slate-900 bg-white border border-slate-300 rounded-md hover:bg-slate-50 hover:border-slate-400 active:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 disabled:opacity-60"
+              className="w-full min-h-[46px] flex items-center justify-center gap-3 px-4 py-3 text-sm font-semibold text-[#0f1a17] bg-white border border-[#dce4e0] rounded-xl hover:bg-[#f8faf9] hover:border-[#065f46]/45 active:bg-[#edf1ef] transition-all disabled:opacity-60"
             >
               <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -1119,6 +1158,10 @@ export default function App() {
               </svg>
               <span>{signingIn ? 'Connecting...' : 'Continue with Google'}</span>
             </button>
+
+            <p className="text-[11px] text-[#6a7c76] pt-2 border-t border-[#e8ede9]">
+              Protected cloud sync · Private manager controls stay inside your account
+            </p>
           </div>
         </div>
 
@@ -1150,18 +1193,23 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <div className="min-h-screen bg-[#edf1f5] flex">
+      <div className="min-h-screen bg-[#f4f6f5] flex">
         {/* Desktop Sidebar */}
-        <aside className="no-print hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-white border-r border-slate-300 sticky top-0 h-screen">
-          <div className="px-5 py-5 border-b border-slate-300">
-            <div className="text-sm font-bold text-slate-900 leading-snug truncate">
-              {settings?.portfolioTitle || 'Property Portfolio'}
+        <aside className="no-print hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-white border-r border-[#dce4e0] sticky top-0 h-screen">
+          <div className="px-5 py-5 border-b border-[#e8ede9] flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-[#065f46] text-white flex items-center justify-center shrink-0">
+              <Building2 className="w-4.5 h-4.5" />
             </div>
-            <div className="text-xs text-slate-500 mt-0.5 truncate">
-              {properties.length} {properties.length === 1 ? 'property' : 'properties'} · {units.length} units
+            <div className="min-w-0">
+              <div className="font-display text-sm font-semibold text-[#0f1a17] leading-snug truncate">
+                {settings?.portfolioTitle || 'Property Portfolio'}
+              </div>
+              <div className="text-xs text-[#52635e] mt-0.5 truncate">
+                {properties.length} {properties.length === 1 ? 'property' : 'properties'} · {units.length} units
+              </div>
             </div>
           </div>
-          <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto">
+          <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -1170,30 +1218,30 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm rounded-md transition-colors whitespace-nowrap ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-sm rounded-lg transition-colors whitespace-nowrap ${
                     active
-                      ? 'bg-slate-900 text-white font-medium'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      ? 'bg-[#ecfdf5] text-[#065f46] font-semibold border border-[#a7f3d0]/80'
+                      : 'text-[#52635e] hover:bg-[#f4f6f5] hover:text-[#0f1a17] border border-transparent'
                   }`}
                 >
-                  <Icon className="w-4 h-4 shrink-0" />
+                  <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#065f46]' : 'text-[#6a7c76]'}`} />
                   <span>{item.label}</span>
                 </button>
               );
             })}
           </nav>
-          <div className="p-4 border-t border-slate-300 text-xs text-slate-500 space-y-2.5">
+          <div className="p-4 border-t border-[#e8ede9] bg-[#f8faf9] text-xs text-[#52635e] space-y-2.5">
             <div>
-              <div className="font-medium text-slate-800 truncate">{user.displayName || 'Manager'}</div>
-              <div className="truncate">{user.email}</div>
+              <div className="font-semibold text-[#0f1a17] truncate">{user.displayName || 'Manager'}</div>
+              <div className="truncate text-[#6a7c76]">{user.email}</div>
             </div>
             {settings?.pinHash && settings?.pinSalt && (
               <button
                 type="button"
                 onClick={handleManualLock}
-                className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 border border-slate-300 rounded-md hover:bg-slate-50 transition-colors"
+                className="w-full flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-[#33413d] bg-white border border-[#dce4e0] rounded-lg hover:bg-[#f4f6f5] hover:border-[#065f46]/40 transition-colors"
               >
-                <Lock className="w-3.5 h-3.5" />
+                <Lock className="w-3.5 h-3.5 text-[#065f46]" />
                 Lock Now
               </button>
             )}
@@ -1204,23 +1252,23 @@ export default function App() {
         {mobileNavOpen && (
           <div className="no-print fixed inset-0 z-50 lg:hidden flex flex-col justify-end">
             <div
-              className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"
+              className="fixed inset-0 bg-[#0f1a17]/45 backdrop-blur-[2px]"
               onClick={() => setMobileNavOpen(false)}
             />
-            <div className="relative z-10 bg-white rounded-t-2xl border-t border-slate-300 shadow-2xl pb-safe max-h-[85dvh] overflow-y-auto">
-              <div className="w-10 h-1.5 bg-slate-300 rounded-full mx-auto mt-2.5 mb-1" />
-              <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between">
+            <div className="relative z-10 animate-panel-settle bg-white rounded-t-2xl border-t border-[#dce4e0] shadow-2xl pb-safe max-h-[85dvh] overflow-y-auto">
+              <div className="w-10 h-1.5 bg-[#dce4e0] rounded-full mx-auto mt-2.5 mb-1" />
+              <div className="px-5 py-3 border-b border-[#e8ede9] flex items-center justify-between">
                 <div className="min-w-0">
-                  <div className="text-sm font-bold text-slate-900 truncate">
+                  <div className="font-display text-sm font-semibold text-[#0f1a17] truncate">
                     {settings?.portfolioTitle || 'Property Portfolio'}
                   </div>
-                  <div className="text-xs text-slate-500 truncate">{user.email}</div>
+                  <div className="text-xs text-[#52635e] truncate">{user.email}</div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setMobileNavOpen(false)}
                   aria-label="Close menu"
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md text-slate-500 hover:bg-slate-100"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#52635e] hover:bg-[#f4f6f5]"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1228,14 +1276,14 @@ export default function App() {
 
               <div className="p-4 space-y-4">
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600 block mb-1.5">Property Filter</span>
+                  <span className="text-xs font-medium text-[#52635e] block mb-1.5">Property Filter</span>
                   <select
                     value={selectedPropertyId}
                     onChange={(e) => {
                       setSelectedPropertyId(e.target.value);
                       setMobileNavOpen(false);
                     }}
-                    className="w-full min-h-[44px] px-3 py-2 text-sm font-medium border border-slate-300 rounded-md bg-white text-slate-900"
+                    className="w-full min-h-[44px] px-3 py-2 text-sm font-medium border border-[#dce4e0] rounded-lg bg-white text-[#0f1a17]"
                   >
                     <option value="all">All Properties</option>
                     {properties.map((p) => (
@@ -1244,7 +1292,7 @@ export default function App() {
                   </select>
                 </label>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   {NAV_ITEMS.filter((n) => ['meters', 'expenses', 'sms', 'settings'].includes(n.id)).map((item) => {
                     const Icon = item.icon;
                     const active = activeTab === item.id;
@@ -1256,13 +1304,13 @@ export default function App() {
                           setActiveTab(item.id);
                           setMobileNavOpen(false);
                         }}
-                        className={`min-h-[52px] flex items-center gap-2.5 px-3.5 py-3 text-sm rounded-lg border text-left transition-colors ${
+                        className={`min-h-[52px] flex items-center gap-2.5 px-3.5 py-3 text-sm rounded-xl border text-left transition-colors ${
                           active
-                            ? 'bg-slate-900 text-white border-slate-900 font-semibold'
-                            : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50 font-medium'
+                            ? 'bg-[#ecfdf5] text-[#065f46] border-[#a7f3d0] font-semibold'
+                            : 'bg-white text-[#33413d] border-[#dce4e0] hover:bg-[#f4f6f5] font-medium'
                         }`}
                       >
-                        <Icon className="w-4 h-4 shrink-0" />
+                        <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#065f46]' : 'text-[#6a7c76]'}`} />
                         <span className="truncate">{item.label}</span>
                       </button>
                     );
@@ -1276,9 +1324,9 @@ export default function App() {
                       setMobileNavOpen(false);
                       handleManualLock();
                     }}
-                    className="w-full min-h-[44px] flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-800 border border-slate-300 rounded-lg hover:bg-slate-50"
+                    className="w-full min-h-[44px] flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-[#33413d] bg-[#f8faf9] border border-[#dce4e0] rounded-xl hover:bg-[#edf1ef]"
                   >
-                    <Lock className="w-4 h-4" />
+                    <Lock className="w-4 h-4 text-[#065f46]" />
                     Lock App Now
                   </button>
                 )}
@@ -1289,21 +1337,21 @@ export default function App() {
 
         {/* Main Workspace */}
         <div className="flex-1 flex flex-col min-w-0">
-          <header className="no-print sticky top-0 z-30 bg-white border-b border-slate-300 px-3 sm:px-4 lg:px-6 h-14 flex items-center justify-between gap-2">
+          <header className="no-print sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-[#dce4e0] px-3 sm:px-5 lg:px-7 h-15 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="text-slate-400 hidden sm:inline text-sm">Portfolio</span>
-              <span className="text-slate-300 hidden sm:inline text-sm">/</span>
-              <h1 className="font-semibold text-sm sm:text-base text-slate-900 truncate whitespace-nowrap">
+              <span className="text-[#6a7c76] hidden sm:inline text-sm">Portfolio</span>
+              <span className="text-[#dce4e0] hidden sm:inline text-sm">/</span>
+              <h1 className="font-display font-semibold text-sm sm:text-base text-[#0f1a17] truncate whitespace-nowrap">
                 {activeNav.label}
               </h1>
             </div>
 
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
               <select
                 value={selectedPropertyId}
                 onChange={(e) => setSelectedPropertyId(e.target.value)}
                 aria-label="Filter property"
-                className="hidden sm:block px-2.5 py-1.5 text-xs font-medium border border-slate-300 rounded-md bg-white text-slate-800 max-w-[180px]"
+                className="hidden sm:block min-h-[38px] px-3 py-1.5 text-xs font-medium border border-[#dce4e0] rounded-lg bg-white text-[#0f1a17] max-w-[190px] hover:border-[#065f46]/40 transition-colors"
               >
                 <option value="all">All Properties</option>
                 {properties.map((p) => (
@@ -1316,7 +1364,7 @@ export default function App() {
                   type="button"
                   onClick={() => openPaymentModal()}
                   aria-label="Record Payment"
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[38px] min-w-[38px] px-2.5 sm:px-3 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 whitespace-nowrap shrink-0"
+                  className="ui-btn-primary inline-flex items-center justify-center gap-1.5 min-h-[38px] min-w-[38px] px-3 sm:px-3.5 py-1.5 text-xs rounded-lg whitespace-nowrap shrink-0"
                 >
                   <Plus className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                   <span className="hidden md:inline">Record Payment</span>
@@ -1325,22 +1373,35 @@ export default function App() {
             </div>
           </header>
 
-          <main className="flex-1 p-3 sm:p-4 lg:p-6 pb-24 lg:pb-6 max-w-[1400px] w-full mx-auto">
+          <main className="flex-1 p-3.5 sm:p-5 lg:p-7 pb-24 lg:pb-8 max-w-[1440px] w-full mx-auto">
             {loadingData ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="bg-white border border-slate-300 rounded-lg p-5 h-24 animate-pulse" />
-                ))}
+              <div className="space-y-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                  {[1, 2, 3, 4].map((i) => (
+                    <div key={i} className="ui-card p-5 h-28 animate-pulse">
+                      <div className="h-3 w-24 bg-[#e8ede9] rounded" />
+                      <div className="h-7 w-32 bg-[#e8ede9] rounded mt-4" />
+                      <div className="h-2.5 w-36 bg-[#f4f6f5] rounded mt-3" />
+                    </div>
+                  ))}
+                </div>
+                <div className="ui-card p-5 h-20 animate-pulse bg-[#f8faf9]" />
+                <div className="ui-card p-5 h-72 animate-pulse" />
               </div>
             ) : needsSeed ? (
-              <div className="max-w-xl mx-auto mt-10 bg-white border border-slate-300 rounded-lg p-8 space-y-5">
-                <h2 className="text-lg font-bold text-slate-900">
-                  Start Your Property Portfolio
-                </h2>
-                <p className="text-sm text-slate-600 leading-relaxed">
-                  Load your initial records for Royal Plaza Market and Millennium Market with one click—or add new properties anytime later from <strong>Units &amp; Leases</strong>.
-                </p>
-                <div className="text-xs font-mono text-slate-700 bg-slate-50 border border-slate-200 rounded p-3.5 space-y-1">
+              <div className="max-w-xl mx-auto mt-10 ui-card p-8 space-y-5 animate-panel-settle">
+                <div className="w-11 h-11 rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] flex items-center justify-center">
+                  <Building2 className="w-5 h-5 text-[#065f46]" />
+                </div>
+                <div className="space-y-2">
+                  <h2 className="font-display text-lg font-semibold text-[#0f1a17]">
+                    Start Your Property Portfolio
+                  </h2>
+                  <p className="text-sm text-[#52635e] leading-relaxed">
+                    Load your initial records for Royal Plaza Market and Millennium Market with one click—or add new properties anytime later from <strong>Units &amp; Leases</strong>.
+                  </p>
+                </div>
+                <div className="text-xs font-mono tabular-nums text-[#33413d] bg-[#f8faf9] border border-[#dce4e0] rounded-xl p-4 space-y-1">
                   <div>Starter data: 2 properties · 25 units · 9 prepaid meters</div>
                   <div>Base Rent: ৳122,500 · Utilities: ৳5,000 · Gross: ৳127,500</div>
                 </div>
@@ -1349,7 +1410,7 @@ export default function App() {
                     type="button"
                     disabled={seeding}
                     onClick={handleSeedBaseline}
-                    className="px-5 py-2.5 text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-60"
+                    className="ui-btn-primary px-5 py-2.5 text-sm rounded-lg disabled:opacity-60"
                   >
                     {seeding ? 'Loading Starter Data...' : 'Load Initial Properties'}
                   </button>
@@ -1367,7 +1428,10 @@ export default function App() {
                     selectedPropertyId={selectedPropertyId}
                     selectedMonth={selectedMonth}
                     onNavigate={setActiveTab}
-                    onQuickPay={(unit) => openPaymentModal(unit)}
+                    onReviewDues={() => setDuesCheckerOpen(true)}
+                    onQuickPay={(unit) =>
+                      openPaymentModal(unit, null, { collectRemaining: true })
+                    }
                   />
                 )}
                 {activeTab === 'ledger' && (
@@ -1378,7 +1442,16 @@ export default function App() {
                     settings={settings}
                     selectedPropertyId={selectedPropertyId}
                     selectedMonth={selectedMonth}
+                    requestedViewMode={ledgerRequestedMode}
+                    onViewModeRequestConsumed={() => setLedgerRequestedMode(null)}
                     onAddPayment={(unit) => openPaymentModal(unit)}
+                    onOpenDuesChecker={() => setDuesCheckerOpen(true)}
+                    onCollectRemaining={(unit, billingMonth) =>
+                      openPaymentModal(unit, null, { billingMonth, collectRemaining: true })
+                    }
+                    onWaiveBalance={(unit, billingMonth, existingPayment) =>
+                      openPaymentModal(unit, existingPayment, { billingMonth, waiveMode: true })
+                    }
                     onEditPayment={(payment) => openPaymentModal(null, payment)}
                     onDeletePayment={handleDeletePayment}
                   />
@@ -1472,11 +1545,32 @@ export default function App() {
           onClose={() => setPaymentModalOpen(false)}
           properties={properties}
           units={units}
+          payments={payments}
+          settings={settings}
           selectedMonth={selectedMonth}
           receiptPrefix={settings?.receiptPrefix || 'RPM'}
           initialUnit={paymentInitialUnit}
+          initialMonth={paymentInitialMonth}
+          prefillCollectRemaining={paymentCollectRemaining}
+          prefillWaiveMode={paymentWaiveMode}
           editingPayment={editingPayment}
           onSave={handleSavePayment}
+        />
+
+        <DuesCheckerModal
+          open={duesCheckerOpen}
+          onClose={() => setDuesCheckerOpen(false)}
+          properties={properties}
+          units={units}
+          payments={payments}
+          selectedPropertyId={selectedPropertyId}
+          selectedMonth={selectedMonth}
+          onCollect={(unit, billingMonth) =>
+            openPaymentModal(unit, null, { billingMonth, collectRemaining: true })
+          }
+          onWaive={(unit, billingMonth, existingPayment) =>
+            openPaymentModal(unit, existingPayment, { billingMonth, waiveMode: true })
+          }
         />
 
         <ConfirmDeleteModal
@@ -1491,7 +1585,7 @@ export default function App() {
         {/* Fixed Mobile Bottom Navigation Bar */}
         <nav
           aria-label="Mobile navigation"
-          className="no-print fixed bottom-0 left-0 right-0 z-40 lg:hidden bg-white/95 backdrop-blur-md border-t border-slate-300 pb-safe"
+          className="no-print fixed bottom-0 left-0 right-0 z-40 lg:hidden bg-white/95 backdrop-blur-md border-t border-[#dce4e0] pb-safe"
         >
           <div className="grid grid-cols-5 h-16">
             {(
@@ -1512,10 +1606,13 @@ export default function App() {
                     setActiveTab(item.id);
                     setMobileNavOpen(false);
                   }}
-                  className={`flex flex-col items-center justify-center gap-1 min-h-[44px] transition-colors ${
-                    active ? 'text-slate-950 font-semibold' : 'text-slate-500 font-medium'
+                  className={`relative flex flex-col items-center justify-center gap-1 min-h-[44px] transition-colors ${
+                    active ? 'text-[#065f46] font-semibold' : 'text-[#6a7c76] font-medium'
                   }`}
                 >
+                  {active && (
+                    <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[#065f46]" />
+                  )}
                   <Icon className={`w-5 h-5 ${active ? 'stroke-[2.25]' : ''}`} />
                   <span className="text-[11px] leading-none">{item.label}</span>
                 </button>
@@ -1525,12 +1622,15 @@ export default function App() {
               type="button"
               onClick={() => setMobileNavOpen(true)}
               aria-label="More sections"
-              className={`flex flex-col items-center justify-center gap-1 min-h-[44px] transition-colors ${
+              className={`relative flex flex-col items-center justify-center gap-1 min-h-[44px] transition-colors ${
                 ['meters', 'expenses', 'sms', 'settings'].includes(activeTab) || mobileNavOpen
-                  ? 'text-slate-950 font-semibold'
-                  : 'text-slate-500 font-medium'
+                  ? 'text-[#065f46] font-semibold'
+                  : 'text-[#6a7c76] font-medium'
               }`}
             >
+              {(['meters', 'expenses', 'sms', 'settings'].includes(activeTab) || mobileNavOpen) && (
+                <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[#065f46]" />
+              )}
               <MoreHorizontal className="w-5 h-5" />
               <span className="text-[11px] leading-none">More</span>
             </button>
