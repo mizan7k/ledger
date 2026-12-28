@@ -263,20 +263,20 @@ export function SmsCenterView({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-fade-in">
       {/* Gateway Configuration Status Banner */}
       <div
-        className={`px-4 py-3.5 rounded-lg border flex flex-wrap items-start justify-between gap-3 text-xs ${
+        className={`px-4 py-3.5 rounded-xl border flex flex-wrap items-start justify-between gap-3 text-xs ${
           gatewayStatus?.configured
-            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+            ? 'bg-[#ecfdf5] border-[#a7f3d0] text-[#065f46]'
             : 'bg-amber-50 border-amber-200 text-amber-900'
         }`}
       >
         <div className="flex items-start gap-2.5">
           {gatewayStatus?.configured ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+            <CheckCircle2 className="w-4 h-4 text-[#047857] shrink-0 mt-0.5" />
           ) : (
-            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+            <AlertTriangle className="w-4 h-4 text-[#b45309] shrink-0 mt-0.5" />
           )}
           <div>
             <p className="font-semibold">
@@ -298,13 +298,13 @@ export function SmsCenterView({
       </div>
 
       {/* Automated Due / Late Reminder Queue */}
-      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      <section className="ui-card overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#e8ede9] flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">
+            <h3 className="text-sm font-semibold font-display text-[#0f1a17]">
               Automated Reminder Queue · {formatBillingMonth(selectedMonth)}
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-[#6a7c76] mt-0.5">
               {reminderQueue.length} unpaid tenant(s) detected for this billing period.
             </p>
           </div>
@@ -312,7 +312,7 @@ export function SmsCenterView({
             <select
               value={activeTemplate?.id || ''}
               onChange={(e) => setSelectedTemplateId(e.target.value)}
-              className="px-3 py-1.5 text-xs border border-slate-200 rounded-md bg-white text-slate-900"
+              className="px-3 py-1.5 text-xs border border-[#dce4e0] rounded-md bg-white text-[#0f1a17]"
             >
               {templates.map((t) => (
                 <option key={t.id} value={t.id}>{t.name}</option>
@@ -322,7 +322,7 @@ export function SmsCenterView({
               type="button"
               disabled={batchSending || reminderQueue.length === 0}
               onClick={sendBatchOverdue}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium ui-btn-primary rounded-md disabled:opacity-50 whitespace-nowrap"
             >
               <Send className="w-3.5 h-3.5" />
               {batchSending ? 'Sending...' : 'Send to All with Phone'}
@@ -331,29 +331,29 @@ export function SmsCenterView({
         </div>
 
         {/* Mobile stacked cards */}
-        <div className="md:hidden divide-y divide-slate-200">
+        <div className="md:hidden divide-y divide-[#edf1ef]">
           {reminderQueue.map((item) => (
             <div key={item.unit.id} className="p-4 space-y-2.5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="font-semibold text-slate-900">{item.unit.unitLabel}</div>
-                  <div className="text-xs text-slate-500">{item.unit.tenantName}</div>
-                  <div className="text-xs font-mono text-slate-600 mt-0.5">
+                  <div className="font-semibold text-[#0f1a17]">{item.unit.unitLabel}</div>
+                  <div className="text-xs text-[#52635e]">{item.unit.tenantName}</div>
+                  <div className="text-xs font-mono text-[#6a7c76] mt-0.5">
                     {item.unit.tenantPhone || 'Missing phone'}
                   </div>
                 </div>
-                <div className="text-right font-mono tabular-nums font-semibold text-red-700 shrink-0">
+                <div className="text-right font-mono tabular-nums font-semibold text-[#b91c1c] shrink-0">
                   {formatBDT(item.due)}
                 </div>
               </div>
-              <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-md p-2.5 leading-relaxed">
+              <p className="text-xs text-[#33413d] bg-[#f8faf9] border border-[#dce4e0] rounded-md p-2.5 leading-relaxed">
                 {item.preview}
               </p>
               <div className="grid grid-cols-2 gap-2 pt-0.5">
                 <button
                   type="button"
                   onClick={() => handleCopyText(item.preview)}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-md hover:bg-slate-50"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 text-xs font-medium text-[#33413d] bg-white border border-[#dce4e0] rounded-md hover:bg-[#f8faf9] transition-colors"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   Copy Text
@@ -362,7 +362,7 @@ export function SmsCenterView({
                   type="button"
                   disabled={sendingUnitId === item.unit.id}
                   onClick={() => dispatchSms(item)}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 text-xs font-medium ui-btn-primary rounded-md disabled:opacity-50"
                 >
                   <Send className="w-3.5 h-3.5" />
                   Send SMS
@@ -371,7 +371,7 @@ export function SmsCenterView({
             </div>
           ))}
           {reminderQueue.length === 0 && (
-            <div className="px-5 py-8 text-center text-sm text-slate-500">
+            <div className="px-5 py-8 text-center text-sm text-[#6a7c76]">
               All occupied units are paid for {formatBillingMonth(selectedMonth)}.
             </div>
           )}
@@ -380,7 +380,7 @@ export function SmsCenterView({
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
+              <tr className="border-b border-[#e8ede9] bg-[#f8faf9] text-xs font-medium text-[#52635e]">
                 <th className="text-left px-5 py-2.5">Tenant / Unit</th>
                 <th className="text-left px-3 py-2.5">Phone</th>
                 <th className="text-right px-3 py-2.5">Due</th>
@@ -388,20 +388,20 @@ export function SmsCenterView({
                 <th className="text-right px-5 py-2.5">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#edf1ef]">
               {reminderQueue.map((item) => (
-                <tr key={item.unit.id} className="align-top hover:bg-slate-50">
+                <tr key={item.unit.id} className="align-top hover:bg-[#f8faf9] transition-colors">
                   <td className="px-5 py-3 whitespace-nowrap">
-                    <div className="font-medium text-slate-900">{item.unit.unitLabel}</div>
-                    <div className="text-xs text-slate-500">{item.unit.tenantName}</div>
+                    <div className="font-medium text-[#0f1a17]">{item.unit.unitLabel}</div>
+                    <div className="text-xs text-[#6a7c76]">{item.unit.tenantName}</div>
                   </td>
-                  <td className="px-3 py-3 text-xs font-mono text-slate-600 whitespace-nowrap">
+                  <td className="px-3 py-3 text-xs font-mono text-[#52635e] whitespace-nowrap">
                     {item.unit.tenantPhone || 'Missing phone'}
                   </td>
-                  <td className="px-3 py-3 text-right font-mono tabular-nums font-semibold text-red-700 whitespace-nowrap">
+                  <td className="px-3 py-3 text-right font-mono tabular-nums font-semibold text-[#b91c1c] whitespace-nowrap">
                     {formatBDT(item.due)}
                   </td>
-                  <td className="px-3 py-3 text-xs text-slate-600 max-w-md leading-relaxed">
+                  <td className="px-3 py-3 text-xs text-[#33413d] max-w-md leading-relaxed">
                     {item.preview}
                   </td>
                   <td className="px-5 py-3 text-right whitespace-nowrap">
@@ -410,7 +410,7 @@ export function SmsCenterView({
                         type="button"
                         onClick={() => handleCopyText(item.preview)}
                         title="Copy SMS text"
-                        className="p-1.5 text-slate-500 hover:text-slate-900"
+                        className="p-1.5 text-[#52635e] hover:text-[#065f46] rounded hover:bg-[#ecfdf5] transition-colors"
                       >
                         <Copy className="w-4 h-4" />
                       </button>
@@ -418,7 +418,7 @@ export function SmsCenterView({
                         type="button"
                         disabled={sendingUnitId === item.unit.id}
                         onClick={() => dispatchSms(item)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-slate-900 rounded hover:bg-slate-800 disabled:opacity-50"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium ui-btn-primary rounded disabled:opacity-50"
                       >
                         <Send className="w-3 h-3" />
                         Send
@@ -429,7 +429,7 @@ export function SmsCenterView({
               ))}
               {reminderQueue.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-5 py-8 text-center text-sm text-slate-500">
+                  <td colSpan={5} className="px-5 py-8 text-center text-sm text-[#6a7c76]">
                     All occupied units are paid for {formatBillingMonth(selectedMonth)}.
                   </td>
                 </tr>
@@ -441,32 +441,32 @@ export function SmsCenterView({
 
       {/* Templates + Delivery Log */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+        <section className="ui-card p-5 space-y-4">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">Custom SMS Templates</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <h3 className="text-sm font-semibold font-display text-[#0f1a17]">Custom SMS Templates</h3>
+            <p className="text-xs text-[#6a7c76] mt-0.5">
               Variables: {'{tenant}'}, {'{unit}'}, {'{property}'}, {'{amount}'}, {'{dueDate}'}, {'{month}'}
             </p>
           </div>
           <div className="space-y-2.5">
             {templates.map((t) => (
-              <div key={t.id} className="border border-slate-200 rounded-md p-3 text-xs">
+              <div key={t.id} className="bg-[#f8faf9] border border-[#dce4e0] rounded-lg p-3 text-xs">
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className="font-semibold text-slate-900">{t.name}</span>
+                  <span className="font-semibold text-[#0f1a17]">{t.name}</span>
                   <button
                     type="button"
                     onClick={() => onDeleteTemplate(t)}
-                    className="text-slate-400 hover:text-red-700"
+                    className="text-[#6a7c76] hover:text-[#b91c1c] transition-colors"
                     title="Delete template"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <p className="text-slate-600 leading-relaxed">{t.body}</p>
+                <p className="text-[#33413d] leading-relaxed">{t.body}</p>
               </div>
             ))}
           </div>
-          <form onSubmit={handleAddTemplate} className="pt-3 border-t border-slate-100 space-y-2.5">
+          <form onSubmit={handleAddTemplate} className="pt-3 border-t border-[#e8ede9] space-y-2.5">
             <div className="grid grid-cols-2 gap-2">
               <input
                 type="text"
@@ -474,12 +474,12 @@ export function SmsCenterView({
                 onChange={(e) => setNewTplName(e.target.value)}
                 placeholder="Template name"
                 required
-                className="px-3 py-1.5 text-xs border border-slate-200 rounded-md"
+                className="px-3 py-1.5 text-xs border border-[#dce4e0] rounded-md text-[#0f1a17]"
               />
               <select
                 value={newTplCat}
                 onChange={(e) => setNewTplCat(e.target.value as SmsCategory)}
-                className="px-3 py-1.5 text-xs border border-slate-200 rounded-md bg-white"
+                className="px-3 py-1.5 text-xs border border-[#dce4e0] rounded-md bg-white text-[#0f1a17]"
               >
                 <option value="due_soon">Due Soon</option>
                 <option value="late_rent">Late Rent</option>
@@ -493,11 +493,11 @@ export function SmsCenterView({
               onChange={(e) => setNewTplBody(e.target.value)}
               placeholder="Dear {tenant}, your rent of {amount} for {unit} is due on {dueDate}."
               required
-              className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-md"
+              className="w-full px-3 py-1.5 text-xs border border-[#dce4e0] rounded-md text-[#0f1a17]"
             />
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium ui-btn-primary rounded-md"
             >
               <Plus className="w-3.5 h-3.5" />
               Save Template
@@ -505,41 +505,41 @@ export function SmsCenterView({
           </form>
         </section>
 
-        <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200">
-            <h3 className="text-sm font-semibold text-slate-900">Delivery Log ({smsLogs.length})</h3>
+        <section className="ui-card overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#e8ede9]">
+            <h3 className="text-sm font-semibold font-display text-[#0f1a17]">Delivery Log ({smsLogs.length})</h3>
           </div>
-          <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
+          <div className="max-h-96 overflow-y-auto divide-y divide-[#edf1ef]">
             {smsLogs
               .slice()
               .sort((a, b) => b.sentDate.localeCompare(a.sentDate))
               .map((log) => (
-                <div key={log.id} className="px-5 py-3 text-xs">
+                <div key={log.id} className="px-5 py-3 text-xs hover:bg-[#f8faf9] transition-colors">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-900">
-                      {log.recipientName} · <span className="font-mono font-normal text-slate-500">{log.recipientPhone}</span>
+                    <span className="font-semibold text-[#0f1a17]">
+                      {log.recipientName} · <span className="font-mono font-normal text-[#6a7c76]">{log.recipientPhone}</span>
                     </span>
                     <span
                       className={`font-medium capitalize ${
                         log.status === 'sent'
-                          ? 'text-emerald-700'
+                          ? 'text-[#047857]'
                           : log.status === 'failed'
-                            ? 'text-red-700'
-                            : 'text-amber-700'
+                            ? 'text-[#b91c1c]'
+                            : 'text-[#b45309]'
                       }`}
                     >
                       {log.status.replace('_', ' ')}
                     </span>
                   </div>
-                  <p className="text-slate-600 mt-1">{log.message}</p>
-                  <p className="text-[11px] text-slate-400 mt-1">
+                  <p className="text-[#33413d] mt-1">{log.message}</p>
+                  <p className="text-[11px] text-[#6a7c76] mt-1">
                     {formatShortDate(log.sentDate)}
                     {log.providerResponse ? ` · ${log.providerResponse}` : ''}
                   </p>
                 </div>
               ))}
             {smsLogs.length === 0 && (
-              <div className="px-5 py-10 text-center text-xs text-slate-500">
+              <div className="px-5 py-10 text-center text-xs text-[#6a7c76]">
                 No SMS reminders dispatched yet.
               </div>
             )}
