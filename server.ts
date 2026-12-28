@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import express, { type Request, type Response, type NextFunction } from 'express';
+import cors from 'cors';
 import { z } from 'zod';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -177,6 +178,13 @@ const sendSmsSchema = z.object({
 
 async function startServer() {
   const app = express();
+
+  app.use(cors({
+    origin: 'https://mizan7k.github.io',
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  }));
+
   app.use(express.json({ limit: '100kb' }));
 
   app.get('/api/sms/status', requireFirebaseAuth, (_req: Request, res: Response) => {
