@@ -18,6 +18,8 @@ import type {
   UserSettingsRecord,
 } from '../types';
 import {
+  computeAllOutstandingDues,
+  computeReceiptDueBreakdown,
   formatBDT,
   formatBillingMonth,
   formatShortDate,
@@ -99,12 +101,12 @@ export function DocumentsView({
   const [receiptMonthFilter, setReceiptMonthFilter] = useState<'all' | string>('all');
   const [receiptPropFilter, setReceiptPropFilter] = useState<'all' | string>('all');
   const [selectedPaymentId, setSelectedPaymentId] = useState('');
+  const [receiptIncludeMarkup, setReceiptIncludeMarkup] = useState(true);
 
-  // Owner Statement Controls
-  const [ownerPropId, setOwnerPropId] = useState(
-    selectedPropertyId !== 'all' ? selectedPropertyId : properties[0]?.id || ''
-  );
+  // Owner Statement Controls (defaults to All Properties so all 25 units appear immediately)
+  const [ownerPropId, setOwnerPropId] = useState('all');
   const [ownerSearch, setOwnerSearch] = useState('');
+  const [ownerIncludeMarkup, setOwnerIncludeMarkup] = useState(false);
   const [deductionMode, setDeductionMode] = useState<DeductionMode>('paid_deductible');
   const [cutoffStart, setCutoffStart] = useState(`${selectedMonth}-01`);
   const [cutoffEnd, setCutoffEnd] = useState(() => {
@@ -166,24 +168,32 @@ export function DocumentsView({
     filteredReceipts[0] ||
     null;
 
-  const activeOwnerProp =
-    properties.find((p) => p.id === (ownerPropId || (selectedPropertyId !== 'all' ? selectedPropertyId : ''))) ||
-    properties[0] ||
-    null;
+  const isAllOwnerProps =
+    ownerPropId === 'all' || !properties.some((p) => p.id === ownerPropId);
+  const activeOwnerProp = isAllOwnerProps
+    ? null
+    : properties.find((p) => p.id === ownerPropId) || null;
 
   const ownerMonthExpenses = useMemo(() => {
-    if (!activeOwnerProp) return [];
+    if (properties.length === 0) return [];
     return expenses
-      .filter((e) => e.propertyId === activeOwnerProp.id && e.billingMonth === selectedMonth)
+      .filter(
+        (e) =>
+          (isAllOwnerProps || e.propertyId === ownerPropId) &&
+          e.billingMonth === selectedMonth
+      )
       .sort((a, b) => a.expenseDate.localeCompare(b.expenseDate));
-  }, [activeOwnerProp, expenses, selectedMonth]);
+  }, [properties.length, isAllOwnerProps, ownerPropId, expenses, selectedMonth]);
 
-  // Owner Payout Projection (strictly omits tenant gross & manager markup)
+  // Owner Payout Projection (supports single property or combined All Properties)
   const ownerProjection = useMemo(() => {
+    if (properties.length === 0) return null;
     const prop = activeOwnerProp;
-    if (!prop) return null;
+    const matchesProp = (pid: string) => isAllOwnerProps || pid === ownerPropId;
 
-    let pPays = payments.filter((p) => p.propertyId === prop.id && p.billingMonth === selectedMonth);
+    let pPays = payments.filter(
+      (p) => matchesProp(p.propertyId) && p.billingMonth === selectedMonth
+    );
     let pExps: ExpenseRecord[] = [];
     let deductionScopeLabel = isBn ? 'পরিশোধিত ও মালিক-কর্তনযোগ্য খরচ' : 'Paid & owner-deductible';
 
@@ -194,14 +204,14 @@ export function DocumentsView({
     } else if (deductionMode === 'date_range') {
       pPays = payments.filter(
         (p) =>
-          p.propertyId === prop.id &&
+          matchesProp(p.propertyId) &&
           p.paymentDate >= cutoffStart &&
           p.paymentDate <= cutoffEnd
       );
       pExps = expenses
         .filter(
           (e) =>
-            e.propertyId === prop.id &&
+            matchesProp(e.propertyId) &&
             e.expenseDate >= cutoffStart &&
             e.expenseDate <= cutoffEnd &&
             e.deductFromOwner !== false
@@ -224,45 +234,123 @@ export function DocumentsView({
     const visiblePays = q
       ? pPays.filter((p) => {
           const u = units.find((unit) => unit.id === p.unitId);
+          const pr = properties.find((item) => item.id === p.propertyId);
           return (
             (u?.tenantName || '').toLowerCase().includes(q) ||
             (u?.unitLabel || '').toLowerCase().includes(q) ||
+            (pr?.name || '').toLowerCase().includes(q) ||
+            (pr?.code || '').toLowerCase().includes(q) ||
             p.receiptNumber.toLowerCase().includes(q)
           );
         })
       : pPays;
 
     const grossOwnerRent = visiblePays.reduce((s, p) => s + p.ownerPayoutAmount, 0);
+    const totalTenantCollected = visiblePays.reduce((s, p) => s + p.tenantTotalPaid, 0);
+    const totalMarkup = visiblePays.reduce((s, p) => s + p.managerMarkup, 0);
     const totalExpenses = pExps.reduce((s, e) => s + e.amount, 0);
+    const propDues = computeAllOutstandingDues(
+      units,
+      payments,
+      properties,
+      selectedMonth,
+      isAllOwnerProps ? 'all' : ownerPropId
+    ).filter((d) => d.ownerDue > 0);
+    const filteredPropDues = q
+      ? propDues.filter((d) => {
+          const pr = properties.find((item) => item.id === d.unit.propertyId);
+          return (
+            (d.unit.tenantName || '').toLowerCase().includes(q) ||
+            (d.unit.unitLabel || '').toLowerCase().includes(q) ||
+            (pr?.name || '').toLowerCase().includes(q) ||
+            (pr?.code || '').toLowerCase().includes(q)
+          );
+        })
+      : propDues;
+    const dueItems = filteredPropDues.map((d) => {
+      const pr = properties.find((item) => item.id === d.unit.propertyId);
+      const unitLabel = isAllOwnerProps && pr?.code
+        ? `${pr.code} · ${d.unit.unitLabel}`
+        : d.unit.unitLabel;
+      return {
+        billingMonth: d.billingMonth,
+        unitLabel,
+        tenantName: d.unit.tenantName || '—',
+        kind: d.kind,
+        dueState: d.dueState,
+        ownerExpected: d.ownerExpected,
+        ownerPaid: d.ownerPaid,
+        ownerDue: d.ownerDue,
+      };
+    });
+    const totalOwnerDue = dueItems.reduce((s, d) => s + d.ownerDue, 0);
+
+    const uniqueOwnerNames = Array.from(
+      new Set(properties.map((p) => (p.ownerName || '').trim()).filter(Boolean))
+    );
+    const combinedOwnerName =
+      uniqueOwnerNames.length === 1
+        ? uniqueOwnerNames[0]
+        : isBn
+          ? 'সকল মালিক'
+          : 'All Property Owners';
+
     return {
-      statementNumber: `OS-${prop.code}-${selectedMonth.replace('-', '')}`,
-      propertyName: prop.name,
-      propertyAddress: prop.address || '',
-      ownerName: prop.ownerName || 'Property Owner',
+      statementNumber: isAllOwnerProps
+        ? `OS-ALL-${selectedMonth.replace('-', '')}`
+        : `OS-${prop?.code || 'PROP'}-${selectedMonth.replace('-', '')}`,
+      propertyName: isAllOwnerProps
+        ? isBn
+          ? 'সকল প্রপার্টি (সম্মিলিত)'
+          : 'All Properties (Combined)'
+        : prop?.name || '',
+      propertyAddress: isAllOwnerProps
+        ? isBn
+          ? `${formatDocNum(properties.length, docLang)}টি প্রপার্টি · ${formatDocNum(units.length, docLang)}টি ইউনিট`
+          : `${properties.length} Properties · ${units.length} Units`
+        : prop?.address || '',
+      ownerName: isAllOwnerProps
+        ? combinedOwnerName
+        : prop?.ownerName || 'Property Owner',
       periodLabel:
         deductionMode === 'date_range'
           ? `${formatDocDate(cutoffStart, docLang)} – ${formatDocDate(cutoffEnd, docLang)}`
           : formatDocMonth(selectedMonth, docLang),
       deductionScopeLabel,
       generatedDate: getTodayISO(),
+      includeMarkup: ownerIncludeMarkup,
+      totalTenantCollected,
+      totalMarkup,
       rows: visiblePays.map((p) => {
         const u = units.find((unit) => unit.id === p.unitId);
+        const pr = properties.find((item) => item.id === p.propertyId);
+        const baseUnitLabel = u?.unitLabel || p.unitId;
         return {
-          unitLabel: u?.unitLabel || p.unitId,
+          unitLabel:
+            isAllOwnerProps && pr?.code
+              ? `${pr.code} · ${baseUnitLabel}`
+              : baseUnitLabel,
           section: u?.section || '',
           tenantName: u?.tenantName || '—',
           billingMonth: p.billingMonth,
           ownerAmount: p.ownerPayoutAmount,
+          tenantAmount: ownerIncludeMarkup ? p.tenantTotalPaid : undefined,
+          markupAmount: ownerIncludeMarkup ? p.managerMarkup : undefined,
           paymentDate: p.paymentDate,
           status: p.status,
         };
       }),
-      expenses: pExps.map((e) => ({
-        date: e.expenseDate,
-        category: e.category,
-        title: e.title,
-        amount: e.amount,
-      })),
+      expenses: pExps.map((e) => {
+        const pr = properties.find((item) => item.id === e.propertyId);
+        return {
+          date: e.expenseDate,
+          category: e.category,
+          title: isAllOwnerProps && pr?.code ? `${pr.code} · ${e.title}` : e.title,
+          amount: e.amount,
+        };
+      }),
+      dueItems,
+      totalOwnerDue,
       grossOwnerRent,
       totalExpenses,
       netOwnerPayable: grossOwnerRent - totalExpenses,
@@ -270,11 +358,14 @@ export function DocumentsView({
       managerPhone: settings?.managerPhone || '',
     };
   }, [
+    isAllOwnerProps,
+    ownerPropId,
     activeOwnerProp,
     ownerMonthExpenses,
     payments,
     expenses,
     units,
+    properties,
     selectedMonth,
     settings,
     deductionMode,
@@ -282,6 +373,7 @@ export function DocumentsView({
     cutoffEnd,
     manualExpenseIds,
     ownerSearch,
+    ownerIncludeMarkup,
     docLang,
     isBn,
   ]);
@@ -406,15 +498,35 @@ export function DocumentsView({
     if (docMode === 'tenant_receipt' && activePayment) {
       const unit = units.find((u) => u.id === activePayment.unitId);
       const prop = properties.find((p) => p.id === activePayment.propertyId);
+      const passThruSum = activePayment.utilityPaid + activePayment.extraFeePaid;
+      const canSplitWithoutMarkup = activePayment.ownerPayoutAmount >= passThruSum;
+      const displayedBaseRent = receiptIncludeMarkup
+        ? activePayment.baseRentPaid
+        : canSplitWithoutMarkup
+          ? activePayment.ownerPayoutAmount - passThruSum
+          : activePayment.ownerPayoutAmount;
+      const displayedUtility =
+        receiptIncludeMarkup || canSplitWithoutMarkup ? activePayment.utilityPaid : 0;
+      const displayedExtra =
+        receiptIncludeMarkup || canSplitWithoutMarkup ? activePayment.extraFeePaid : 0;
+      const displayedTotal = receiptIncludeMarkup
+        ? activePayment.tenantTotalPaid
+        : activePayment.ownerPayoutAmount;
       const lineItems = [
-        { description: `Base Rent (${formatBillingMonth(activePayment.billingMonth)})`, amount: activePayment.baseRentPaid },
+        { description: `Base Rent (${formatBillingMonth(activePayment.billingMonth)})`, amount: displayedBaseRent },
       ];
-      if (activePayment.utilityPaid > 0) {
-        lineItems.push({ description: 'Electricity / Utility Charge', amount: activePayment.utilityPaid });
+      if (displayedUtility > 0) {
+        lineItems.push({ description: 'Electricity / Utility Charge', amount: displayedUtility });
       }
-      if (activePayment.extraFeePaid > 0) {
-        lineItems.push({ description: 'Additional / Adjustment Charges', amount: activePayment.extraFeePaid });
+      if (displayedExtra > 0) {
+        lineItems.push({ description: 'Additional / Adjustment Charges', amount: displayedExtra });
       }
+      const balanceSummary = computeReceiptDueBreakdown(
+        unit,
+        activePayment,
+        payments,
+        !receiptIncludeMarkup
+      );
       generateTenantReceiptPDF({
         receiptNumber: activePayment.receiptNumber,
         propertyName: prop?.name || 'Property',
@@ -428,7 +540,11 @@ export function DocumentsView({
         paymentMethod: activePayment.paymentMethod,
         dueDay: prop?.dueDay || 10,
         lineItems,
-        totalPaid: activePayment.tenantTotalPaid,
+        totalPaid: displayedTotal,
+        waivedAmount: activePayment.waivedAmount || 0,
+        waiveReason: activePayment.waiveReason || '',
+        withoutMarkup: !receiptIncludeMarkup,
+        balanceSummary,
         tenantNote: activePayment.tenantNote || '',
         issuerName: settings?.managerName || 'Property Management',
         issuerPhone: settings?.managerPhone || '',
@@ -568,10 +684,10 @@ export function DocumentsView({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 animate-fade-in">
       {/* Top Toolbar: Doc Mode + Language Switch + Print / Download */}
-      <div className="no-print bg-white border border-slate-300 rounded-lg p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200">
+      <div className="no-print ui-card p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#f4f6f5] rounded-lg border border-[#dce4e0]">
           {(
             [
               { id: 'tenant_receipt', label: 'Tenant Receipt' },
@@ -586,8 +702,8 @@ export function DocumentsView({
               onClick={() => setDocMode(t.id)}
               className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
                 docMode === t.id
-                  ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-[#065f46] shadow-2xs border border-[#dce4e0]'
+                  : 'text-[#52635e] hover:text-[#0f1a17]'
               }`}
             >
               {t.label}
@@ -597,12 +713,12 @@ export function DocumentsView({
 
         <div className="flex flex-wrap items-center gap-2">
           {/* English / Bangla Switch */}
-          <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-md border border-slate-200">
+          <div className="flex items-center gap-0.5 p-0.5 bg-[#f4f6f5] rounded-md border border-[#dce4e0]">
             <button
               type="button"
               onClick={() => setDocLang('en')}
-              className={`px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap ${
-                docLang === 'en' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+              className={`px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap transition-colors ${
+                docLang === 'en' ? 'bg-[#065f46] text-white' : 'text-[#52635e] hover:text-[#0f1a17]'
               }`}
             >
               English
@@ -610,8 +726,8 @@ export function DocumentsView({
             <button
               type="button"
               onClick={() => setDocLang('bn')}
-              className={`px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap doc-bangla ${
-                docLang === 'bn' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+              className={`px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap doc-bangla transition-colors ${
+                docLang === 'bn' ? 'bg-[#065f46] text-white' : 'text-[#52635e] hover:text-[#0f1a17]'
               }`}
             >
               বাংলা
@@ -621,7 +737,7 @@ export function DocumentsView({
           <button
             type="button"
             onClick={() => window.print()}
-            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-medium text-slate-800 bg-slate-100 border border-slate-300 rounded-md hover:bg-slate-200 whitespace-nowrap"
+            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-medium text-[#33413d] bg-[#f8faf9] border border-[#dce4e0] rounded-md hover:bg-[#edf1ef] whitespace-nowrap transition-colors"
           >
             <Printer className="w-3.5 h-3.5" />
             Print
@@ -637,7 +753,7 @@ export function DocumentsView({
                 (docMode === 'owner_statement' && !ownerProjection) ||
                 (docMode === 'lease_agreement' && !activeAgreement && !fallbackUnit)
               }
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-medium ui-btn-primary rounded-md disabled:opacity-50 whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
               {exportingBnPdf ? 'Creating PDF...' : 'Download Bangla PDF'}
@@ -651,7 +767,7 @@ export function DocumentsView({
                 (docMode === 'owner_statement' && !ownerProjection) ||
                 (docMode === 'lease_agreement' && !activeAgreement && !fallbackUnit)
               }
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-medium ui-btn-primary rounded-md disabled:opacity-50 whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
               Download PDF
@@ -661,7 +777,7 @@ export function DocumentsView({
       </div>
 
       {isBn && (
-        <p className="no-print text-xs text-slate-700 bg-white border border-slate-300 rounded-md px-4 py-2">
+        <p className="no-print text-xs text-[#065f46] bg-[#ecfdf5] border border-[#a7f3d0] rounded-lg px-4 py-2.5">
           Click <strong>Download Bangla PDF</strong> to save an A4 PDF directly with crisp Bangla lettering. <strong>Print</strong> also works when opened in a standalone browser tab.
         </p>
       )}
@@ -669,16 +785,16 @@ export function DocumentsView({
       {/* Contextual Search & Filters */}
       <div className="no-print space-y-3 text-xs">
         {docMode === 'tenant_receipt' && (
-          <div className="bg-white border border-slate-300 rounded-lg p-4 space-y-3">
+          <div className="ui-card p-4 space-y-3">
             <div className="flex flex-wrap items-center gap-2.5">
               <label className="relative flex-1 min-w-[220px] max-w-sm">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-[#6a7c76] absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={receiptSearch}
                   onChange={(e) => setReceiptSearch(e.target.value)}
                   placeholder="Search tenant name, shop/unit, or receipt no..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white text-slate-900"
+                  className="w-full pl-8 pr-3 py-1.5 text-xs border border-[#dce4e0] rounded-md bg-white text-[#0f1a17]"
                 />
               </label>
 
@@ -686,7 +802,7 @@ export function DocumentsView({
                 value={receiptPropFilter}
                 onChange={(e) => setReceiptPropFilter(e.target.value)}
                 aria-label="Filter receipts by property"
-                className="px-2.5 py-1.5 border border-slate-300 rounded-md bg-white text-slate-900"
+                className="px-2.5 py-1.5 border border-[#dce4e0] rounded-md bg-white text-[#0f1a17]"
               >
                 <option value="all">All Properties</option>
                 {properties.map((p) => (
@@ -698,7 +814,7 @@ export function DocumentsView({
                 value={receiptMonthFilter}
                 onChange={(e) => setReceiptMonthFilter(e.target.value)}
                 aria-label="Filter receipts by month"
-                className="px-2.5 py-1.5 border border-slate-300 rounded-md bg-white text-slate-900"
+                className="px-2.5 py-1.5 border border-[#dce4e0] rounded-md bg-white text-[#0f1a17]"
               >
                 <option value="all">All Months</option>
                 {availablePaymentMonths.map((ym) => (
@@ -706,13 +822,42 @@ export function DocumentsView({
                 ))}
               </select>
 
-              <span className="text-slate-500 ml-auto">
+              <div
+                className="flex items-center gap-0.5 p-0.5 bg-[#f4f6f5] rounded-md border border-[#dce4e0]"
+                role="group"
+                aria-label="Receipt markup display"
+              >
+                <button
+                  type="button"
+                  onClick={() => setReceiptIncludeMarkup(true)}
+                  className={`min-h-[34px] px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap transition-colors ${
+                    receiptIncludeMarkup
+                      ? 'bg-[#065f46] text-white'
+                      : 'text-[#52635e] hover:text-[#0f1a17]'
+                  }`}
+                >
+                  With Markup
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReceiptIncludeMarkup(false)}
+                  className={`min-h-[34px] px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap transition-colors ${
+                    !receiptIncludeMarkup
+                      ? 'bg-[#065f46] text-white'
+                      : 'text-[#52635e] hover:text-[#0f1a17]'
+                  }`}
+                >
+                  Without Markup
+                </button>
+              </div>
+
+              <span className="text-[#6a7c76] ml-auto">
                 {filteredReceipts.length} receipt{filteredReceipts.length === 1 ? '' : 's'} found
               </span>
             </div>
 
             {filteredReceipts.length > 0 && (
-              <div className="max-h-40 overflow-y-auto border border-slate-200 rounded-md divide-y divide-slate-200">
+              <div className="max-h-40 overflow-y-auto border border-[#dce4e0] rounded-md divide-y divide-[#edf1ef]">
                 {filteredReceipts.slice(0, 30).map((p) => {
                   const u = units.find((unit) => unit.id === p.unitId);
                   const prop = properties.find((pr) => pr.id === p.propertyId);
@@ -724,18 +869,18 @@ export function DocumentsView({
                       onClick={() => setSelectedPaymentId(p.id)}
                       className={`w-full px-3 py-2 flex items-center justify-between gap-3 text-left transition-colors ${
                         selected
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-white text-slate-800 hover:bg-slate-100'
+                          ? 'bg-[#065f46] text-white'
+                          : 'bg-white text-[#0f1a17] hover:bg-[#f8faf9]'
                       }`}
                     >
                       <span className="truncate">
                         <strong className="font-semibold">{u?.tenantName || 'Tenant'}</strong>
-                        <span className={selected ? 'text-slate-300' : 'text-slate-500'}>
+                        <span className={selected ? 'text-emerald-100' : 'text-[#52635e]'}>
                           {' '}· {u?.unitLabel} ({prop?.code || ''}) · {formatBillingMonth(p.billingMonth)}
                         </span>
                       </span>
                       <span className="font-mono tabular-nums shrink-0 flex items-center gap-3">
-                        <span className={selected ? 'text-slate-300' : 'text-slate-400'}>
+                        <span className={selected ? 'text-emerald-100' : 'text-[#6a7c76]'}>
                           {p.receiptNumber}
                         </span>
                         <span className="font-semibold">{formatBDT(p.tenantTotalPaid)}</span>
@@ -749,36 +894,58 @@ export function DocumentsView({
         )}
 
         {docMode === 'owner_statement' && (
-          <div className="bg-white border border-slate-300 rounded-lg p-4 space-y-3">
+          <div className="ui-card p-4 space-y-3">
             <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-2">
-                <span className="font-medium text-slate-700">Property:</span>
-                <select
-                  value={activeOwnerProp?.id || ''}
-                  onChange={(e) => {
-                    setOwnerPropId(e.target.value);
+              <div
+                className="flex flex-wrap items-center gap-1 p-1 bg-[#f4f6f5] rounded-lg border border-[#dce4e0]"
+                role="group"
+                aria-label="Owner statement property scope"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOwnerPropId('all');
                     setManualExpenseIds([]);
                   }}
-                  className="px-3 py-1.5 border border-slate-300 rounded-md bg-white text-slate-900"
+                  className={`px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
+                    isAllOwnerProps
+                      ? 'bg-[#065f46] text-white'
+                      : 'text-[#52635e] hover:text-[#0f1a17]'
+                  }`}
                 >
-                  {properties.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name}</option>
-                  ))}
-                </select>
-              </label>
+                  All Properties
+                </button>
+                {properties.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setOwnerPropId(p.id);
+                      setManualExpenseIds([]);
+                    }}
+                    className={`px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
+                      !isAllOwnerProps && ownerPropId === p.id
+                        ? 'bg-[#065f46] text-white'
+                        : 'text-[#52635e] hover:text-[#0f1a17]'
+                    }`}
+                  >
+                    {p.name}
+                  </button>
+                ))}
+              </div>
 
               <label className="relative min-w-[200px] flex-1 max-w-xs">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-[#6a7c76] absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={ownerSearch}
                   onChange={(e) => setOwnerSearch(e.target.value)}
                   placeholder="Filter by tenant or unit..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white text-slate-900"
+                  className="w-full pl-8 pr-3 py-1.5 text-xs border border-[#dce4e0] rounded-md bg-white text-[#0f1a17]"
                 />
               </label>
 
-              <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200">
+              <div className="flex flex-wrap items-center gap-1 p-1 bg-[#f4f6f5] rounded-lg border border-[#dce4e0]">
                 {(
                   [
                     { id: 'paid_deductible', label: 'Paid & Deductible' },
@@ -791,49 +958,78 @@ export function DocumentsView({
                     key={mode.id}
                     type="button"
                     onClick={() => setDeductionMode(mode.id)}
-                    className={`px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap ${
+                    className={`px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
                       deductionMode === mode.id
-                        ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-white text-[#065f46] shadow-2xs border border-[#dce4e0]'
+                        : 'text-[#52635e] hover:text-[#0f1a17]'
                     }`}
                   >
                     {mode.label}
                   </button>
                 ))}
               </div>
+
+              <div
+                className="flex items-center gap-0.5 p-0.5 bg-[#f4f6f5] rounded-md border border-[#dce4e0]"
+                role="group"
+                aria-label="Owner statement markup display"
+              >
+                <button
+                  type="button"
+                  onClick={() => setOwnerIncludeMarkup(false)}
+                  className={`min-h-[34px] px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap transition-colors ${
+                    !ownerIncludeMarkup
+                      ? 'bg-[#065f46] text-white'
+                      : 'text-[#52635e] hover:text-[#0f1a17]'
+                  }`}
+                >
+                  Without Markup
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOwnerIncludeMarkup(true)}
+                  className={`min-h-[34px] px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap transition-colors ${
+                    ownerIncludeMarkup
+                      ? 'bg-[#065f46] text-white'
+                      : 'text-[#52635e] hover:text-[#0f1a17]'
+                  }`}
+                >
+                  With Markup
+                </button>
+              </div>
             </div>
 
             {deductionMode === 'date_range' && (
-              <div className="flex flex-wrap items-center gap-3 bg-slate-50 border border-slate-200 rounded-md px-3.5 py-2.5">
-                <span className="text-slate-600 font-medium">Interim range:</span>
+              <div className="flex flex-wrap items-center gap-3 bg-[#f8faf9] border border-[#dce4e0] rounded-md px-3.5 py-2.5">
+                <span className="text-[#33413d] font-medium">Interim range:</span>
                 <label className="flex items-center gap-1.5">
-                  <span className="text-slate-600">From</span>
+                  <span className="text-[#52635e]">From</span>
                   <input
                     type="date"
                     value={cutoffStart}
                     onChange={(e) => setCutoffStart(e.target.value)}
-                    className="px-2 py-1 border border-slate-300 rounded bg-white text-slate-900"
+                    className="px-2 py-1 border border-[#dce4e0] rounded bg-white text-[#0f1a17]"
                   />
                 </label>
                 <label className="flex items-center gap-1.5">
-                  <span className="text-slate-600">To</span>
+                  <span className="text-[#52635e]">To</span>
                   <input
                     type="date"
                     value={cutoffEnd}
                     onChange={(e) => setCutoffEnd(e.target.value)}
-                    className="px-2 py-1 border border-slate-300 rounded bg-white text-slate-900"
+                    className="px-2 py-1 border border-[#dce4e0] rounded bg-white text-[#0f1a17]"
                   />
                 </label>
-                <span className="text-slate-500">
+                <span className="text-[#6a7c76]">
                   Shows rent collected and owner-deductible expenses strictly within these dates.
                 </span>
               </div>
             )}
 
             {deductionMode === 'manual' && (
-              <div className="bg-slate-50 border border-slate-200 rounded-md p-3.5 space-y-2">
+              <div className="bg-[#f8faf9] border border-[#dce4e0] rounded-md p-3.5 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-slate-700">
+                  <span className="font-medium text-[#33413d]">
                     Pick expenses to deduct ({manualExpenseIds.length} selected)
                   </span>
                   {ownerMonthExpenses.length > 0 && (
@@ -846,23 +1042,23 @@ export function DocumentsView({
                             : ownerMonthExpenses.map((e) => e.id)
                         )
                       }
-                      className="text-slate-700 hover:text-slate-900 underline underline-offset-2"
+                      className="text-[#065f46] hover:text-[#047857] underline underline-offset-2 font-medium"
                     >
                       {manualExpenseIds.length === ownerMonthExpenses.length ? 'Clear all' : 'Select all'}
                     </button>
                   )}
                 </div>
                 {ownerMonthExpenses.length === 0 ? (
-                  <p className="text-slate-500">No expenses logged for {formatBillingMonth(selectedMonth)}.</p>
+                  <p className="text-[#6a7c76]">No expenses logged for {formatBillingMonth(selectedMonth)}.</p>
                 ) : (
-                  <div className="divide-y divide-slate-200 max-h-44 overflow-y-auto bg-white border border-slate-200 rounded">
+                  <div className="divide-y divide-[#edf1ef] max-h-44 overflow-y-auto bg-white border border-[#dce4e0] rounded">
                     {ownerMonthExpenses.map((exp) => {
                       const checked = manualExpenseIds.includes(exp.id);
                       const isPending = exp.status === 'pending';
                       return (
                         <label
                           key={exp.id}
-                          className="flex items-center justify-between gap-3 py-1.5 px-2.5 cursor-pointer hover:bg-slate-50"
+                          className="flex items-center justify-between gap-3 py-1.5 px-2.5 cursor-pointer hover:bg-[#f8faf9]"
                         >
                           <span className="flex items-center gap-2 min-w-0">
                             <input
@@ -875,14 +1071,14 @@ export function DocumentsView({
                                     : prev.filter((id) => id !== exp.id)
                                 )
                               }
-                              className="rounded border-slate-300"
+                              className="rounded border-[#dce4e0] accent-[#065f46]"
                             />
-                            <span className="truncate text-slate-800">{exp.title}</span>
-                            <span className="text-slate-400 shrink-0">
+                            <span className="truncate text-[#0f1a17]">{exp.title}</span>
+                            <span className="text-[#6a7c76] shrink-0">
                               {formatShortDate(exp.expenseDate)} · {isPending ? 'Pending' : 'Paid'}
                             </span>
                           </span>
-                          <span className="font-mono tabular-nums text-slate-900 shrink-0">
+                          <span className="font-mono tabular-nums text-[#0f1a17] shrink-0">
                             {formatBDT(exp.amount)}
                           </span>
                         </label>
@@ -896,17 +1092,17 @@ export function DocumentsView({
         )}
 
         {docMode === 'lease_agreement' && (
-          <div className="bg-white border border-slate-300 rounded-lg p-4 space-y-3">
+          <div className="ui-card p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2.5">
-                <div className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md border border-slate-200">
+                <div className="flex items-center gap-1 p-0.5 bg-[#f4f6f5] rounded-md border border-[#dce4e0]">
                   <button
                     type="button"
                     onClick={() => setDeedStatusTab('active')}
-                    className={`px-3 py-1 text-xs font-medium rounded whitespace-nowrap ${
+                    className={`px-3 py-1 text-xs font-medium rounded whitespace-nowrap transition-colors ${
                       deedStatusTab === 'active'
-                        ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
-                        : 'text-slate-600'
+                        ? 'bg-white text-[#065f46] shadow-2xs border border-[#dce4e0]'
+                        : 'text-[#52635e] hover:text-[#0f1a17]'
                     }`}
                   >
                     Current Deeds ({leaseAgreements.filter((a) => a.status === 'active').length})
@@ -914,10 +1110,10 @@ export function DocumentsView({
                   <button
                     type="button"
                     onClick={() => setDeedStatusTab('archived')}
-                    className={`px-3 py-1 text-xs font-medium rounded whitespace-nowrap ${
+                    className={`px-3 py-1 text-xs font-medium rounded whitespace-nowrap transition-colors ${
                       deedStatusTab === 'archived'
-                        ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
-                        : 'text-slate-600'
+                        ? 'bg-white text-[#065f46] shadow-2xs border border-[#dce4e0]'
+                        : 'text-[#52635e] hover:text-[#0f1a17]'
                     }`}
                   >
                     Archived History ({leaseAgreements.filter((a) => a.status === 'archived').length})
@@ -925,13 +1121,13 @@ export function DocumentsView({
                 </div>
 
                 <label className="relative min-w-[200px]">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-[#6a7c76] absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={deedSearch}
                     onChange={(e) => setDeedSearch(e.target.value)}
                     placeholder="Search tenant, unit, or stamp no..."
-                    className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white text-slate-900"
+                    className="w-full pl-8 pr-3 py-1.5 text-xs border border-[#dce4e0] rounded-md bg-white text-[#0f1a17]"
                   />
                 </label>
               </div>
@@ -939,7 +1135,7 @@ export function DocumentsView({
               <button
                 type="button"
                 onClick={() => openNewDeed(fallbackUnit)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium ui-btn-primary rounded-md whitespace-nowrap"
               >
                 <FilePlus2 className="w-3.5 h-3.5" />
                 New Deed Record
@@ -947,7 +1143,7 @@ export function DocumentsView({
             </div>
 
             {filteredAgreements.length > 0 ? (
-              <div className="divide-y divide-slate-200 border border-slate-200 rounded-md max-h-48 overflow-y-auto">
+              <div className="divide-y divide-[#edf1ef] border border-[#dce4e0] rounded-md max-h-48 overflow-y-auto">
                 {filteredAgreements.map((deed) => {
                   const u = units.find((item) => item.id === deed.unitId);
                   const prop = properties.find((p) => p.id === deed.propertyId);
@@ -957,12 +1153,12 @@ export function DocumentsView({
                       key={deed.id}
                       onClick={() => setSelectedAgreementId(deed.id)}
                       className={`px-3 py-2 flex flex-wrap items-center justify-between gap-2 cursor-pointer transition-colors ${
-                        selected ? 'bg-slate-900 text-white' : 'bg-white hover:bg-slate-100 text-slate-800'
+                        selected ? 'bg-[#065f46] text-white' : 'bg-white hover:bg-[#f8faf9] text-[#0f1a17]'
                       }`}
                     >
                       <div className="min-w-0">
                         <span className="font-semibold">{deed.tenantName}</span>
-                        <span className={selected ? 'text-slate-300' : 'text-slate-500'}>
+                        <span className={selected ? 'text-emerald-100' : 'text-[#52635e]'}>
                           {' '}· {u?.unitLabel || 'Unit'} ({prop?.code || ''}) · {deed.agreementNumber}
                           {deed.stampNumber ? ` · Stamp ${deed.stampNumber}` : ''}
                         </span>
@@ -972,7 +1168,7 @@ export function DocumentsView({
                           type="button"
                           onClick={() => openEditDeed(deed)}
                           title="Edit deed"
-                          className={`p-1 rounded ${selected ? 'hover:bg-slate-700 text-slate-200' : 'hover:bg-slate-200 text-slate-600'}`}
+                          className={`p-1 rounded ${selected ? 'hover:bg-[#047857] text-emerald-50' : 'hover:bg-[#edf1ef] text-[#52635e]'}`}
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
@@ -984,8 +1180,8 @@ export function DocumentsView({
                               title="Archive & create renewed deed"
                               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-medium ${
                                 selected
-                                  ? 'border-slate-600 text-slate-100 hover:bg-slate-700'
-                                  : 'border-slate-300 text-slate-700 hover:bg-slate-200'
+                                  ? 'border-emerald-300/60 text-white hover:bg-[#047857]'
+                                  : 'border-[#dce4e0] text-[#33413d] hover:bg-[#edf1ef]'
                               }`}
                             >
                               <RotateCw className="w-3 h-3" />
@@ -995,7 +1191,7 @@ export function DocumentsView({
                               type="button"
                               onClick={() => onArchiveAgreement(deed)}
                               title="Move to Archived History"
-                              className={`p-1 rounded ${selected ? 'hover:bg-slate-700 text-slate-200' : 'hover:bg-slate-200 text-slate-600'}`}
+                              className={`p-1 rounded ${selected ? 'hover:bg-[#047857] text-emerald-50' : 'hover:bg-[#edf1ef] text-[#52635e]'}`}
                             >
                               <Archive className="w-3.5 h-3.5" />
                             </button>
@@ -1005,7 +1201,7 @@ export function DocumentsView({
                           type="button"
                           onClick={() => onDeleteAgreement(deed)}
                           title="Delete deed"
-                          className={`p-1 rounded ${selected ? 'hover:bg-red-900 text-red-200' : 'hover:bg-red-50 text-red-700'}`}
+                          className={`p-1 rounded ${selected ? 'hover:bg-red-800 text-red-100' : 'hover:bg-red-50 text-[#b91c1c]'}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1015,7 +1211,7 @@ export function DocumentsView({
                 })}
               </div>
             ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-slate-500 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[#52635e] pt-1">
                 <span>
                   No {deedStatusTab === 'active' ? 'current' : 'archived'} formal deed records yet.
                   {deedStatusTab === 'active' && ' Previewing quick unit summary below:'}
@@ -1024,7 +1220,7 @@ export function DocumentsView({
                   <select
                     value={fallbackUnit?.id || ''}
                     onChange={(e) => setQuickUnitId(e.target.value)}
-                    className="px-2.5 py-1 border border-slate-300 rounded bg-white text-slate-900"
+                    className="px-2.5 py-1 border border-[#dce4e0] rounded bg-white text-[#0f1a17]"
                   >
                     {units.map((u) => {
                       const p = properties.find((pr) => pr.id === u.propertyId);
@@ -1044,23 +1240,23 @@ export function DocumentsView({
 
       {/* Direct Edit Action Bar above Lease & Deed Preview */}
       {docMode === 'lease_agreement' && (activeAgreement || fallbackUnit) && (
-        <div className="no-print max-w-4xl mx-auto bg-white border border-slate-300 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="text-xs text-slate-700">
+        <div className="no-print max-w-4xl mx-auto ui-card px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="text-xs text-[#33413d]">
             {activeAgreement ? (
               <>
                 Previewing saved deed:{' '}
-                <strong className="text-slate-950 font-mono">{activeAgreement.agreementNumber}</strong>
-                <span className="text-slate-500">
+                <strong className="text-[#0f1a17] font-mono">{activeAgreement.agreementNumber}</strong>
+                <span className="text-[#6a7c76]">
                   {' '}· {activeAgreement.status === 'archived' ? 'Archived' : 'Active'}
                 </span>
               </>
             ) : (
               <>
                 Previewing unit summary:{' '}
-                <strong className="text-slate-950">
+                <strong className="text-[#0f1a17]">
                   {fallbackUnit?.unitLabel} — {fallbackUnit?.tenantName || 'Vacant'}
                 </strong>
-                <span className="text-slate-500"> · Not saved as a formal deed yet</span>
+                <span className="text-[#6a7c76]"> · Not saved as a formal deed yet</span>
               </>
             )}
           </div>
@@ -1070,7 +1266,7 @@ export function DocumentsView({
                 <button
                   type="button"
                   onClick={() => openEditDeed(activeAgreement)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold ui-btn-primary rounded-md whitespace-nowrap"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                   Edit This Deed
@@ -1080,7 +1276,7 @@ export function DocumentsView({
                     <button
                       type="button"
                       onClick={() => handleArchiveAndRenew(activeAgreement)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 bg-slate-100 border border-slate-300 rounded-md hover:bg-slate-200 whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#33413d] bg-[#f8faf9] border border-[#dce4e0] rounded-md hover:bg-[#edf1ef] whitespace-nowrap transition-colors"
                     >
                       <RotateCw className="w-3.5 h-3.5" />
                       Renew
@@ -1088,7 +1284,7 @@ export function DocumentsView({
                     <button
                       type="button"
                       onClick={() => onArchiveAgreement(activeAgreement)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 bg-slate-100 border border-slate-300 rounded-md hover:bg-slate-200 whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#33413d] bg-[#f8faf9] border border-[#dce4e0] rounded-md hover:bg-[#edf1ef] whitespace-nowrap transition-colors"
                     >
                       <Archive className="w-3.5 h-3.5" />
                       Archive
@@ -1100,7 +1296,7 @@ export function DocumentsView({
               <button
                 type="button"
                 onClick={() => openNewDeed(fallbackUnit)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold ui-btn-primary rounded-md whitespace-nowrap"
               >
                 <Pencil className="w-3.5 h-3.5" />
                 Edit &amp; Save as Deed
@@ -1110,11 +1306,11 @@ export function DocumentsView({
         </div>
       )}
 
-      {/* Live Ink-Saver B&W A4 Paper Preview */}
-      <p className="no-print sm:hidden text-[11px] text-slate-500 text-center">
+      {/* Live Ink-Saver B&W A4 Paper Preview inside recessed studio desk frame */}
+      <p className="no-print sm:hidden text-[11px] text-[#6a7c76] text-center">
         Swipe sideways on the preview below to view the full A4 page.
       </p>
-      <div className="print-scroll-wrap overflow-x-auto pb-1 -mx-1 px-1">
+      <div className="print-scroll-wrap bg-[#e8ede9] border border-[#dce4e0] rounded-xl p-3 sm:p-6 overflow-x-auto">
         <div
           ref={sheetRef}
           className={`print-sheet bg-white text-slate-950 border border-slate-400 rounded-lg p-6 sm:p-10 min-w-[680px] sm:min-w-0 max-w-4xl mx-auto shadow-sm ${
@@ -1126,6 +1322,27 @@ export function DocumentsView({
           activePayment ? (() => {
             const u = units.find((unit) => unit.id === activePayment.unitId);
             const p = properties.find((pr) => pr.id === activePayment.propertyId);
+            const passThruSum = activePayment.utilityPaid + activePayment.extraFeePaid;
+            const canSplitWithoutMarkup = activePayment.ownerPayoutAmount >= passThruSum;
+            const displayedBaseRent = receiptIncludeMarkup
+              ? activePayment.baseRentPaid
+              : canSplitWithoutMarkup
+                ? activePayment.ownerPayoutAmount - passThruSum
+                : activePayment.ownerPayoutAmount;
+            const displayedUtility =
+              receiptIncludeMarkup || canSplitWithoutMarkup ? activePayment.utilityPaid : 0;
+            const displayedExtra =
+              receiptIncludeMarkup || canSplitWithoutMarkup ? activePayment.extraFeePaid : 0;
+            const displayedTotal = receiptIncludeMarkup
+              ? activePayment.tenantTotalPaid
+              : activePayment.ownerPayoutAmount;
+            const waivedAmt = activePayment.waivedAmount || 0;
+            const receiptSummary = computeReceiptDueBreakdown(
+              u,
+              activePayment,
+              payments,
+              !receiptIncludeMarkup
+            );
             return (
               <div className="space-y-7">
                 <div className="border-t-4 border-b-2 border-slate-950 py-4 flex justify-between items-start gap-6">
@@ -1133,6 +1350,7 @@ export function DocumentsView({
                     <h2 className="text-2xl font-bold text-slate-950 tracking-tight">{L.rentReceipt}</h2>
                     <p className="text-sm font-medium text-slate-700 mt-1">
                       {p?.name}{p?.address ? ` · ${p.address}` : ''}
+                      {!receiptIncludeMarkup && ` · ${L.withoutMarkupNotice}`}
                     </p>
                   </div>
                   <div className="text-right text-sm text-slate-900 font-mono space-y-0.5 shrink-0">
@@ -1176,26 +1394,41 @@ export function DocumentsView({
                         {L.baseRent} ({formatDocMonth(activePayment.billingMonth, docLang)})
                       </td>
                       <td className="px-4 py-3.5 text-right font-mono font-bold tabular-nums text-slate-950">
-                        {formatDocAmount(activePayment.baseRentPaid, docLang)}
+                        {formatDocAmount(displayedBaseRent, docLang)}
                       </td>
                     </tr>
-                    {activePayment.utilityPaid > 0 && (
+                    {displayedUtility > 0 && (
                       <tr>
                         <td className="px-4 py-3.5 font-medium text-slate-950 border-r border-slate-400">
                           {L.utilityCharge}
                         </td>
                         <td className="px-4 py-3.5 text-right font-mono font-bold tabular-nums text-slate-950">
-                          {formatDocAmount(activePayment.utilityPaid, docLang)}
+                          {formatDocAmount(displayedUtility, docLang)}
                         </td>
                       </tr>
                     )}
-                    {activePayment.extraFeePaid > 0 && (
+                    {displayedExtra > 0 && (
                       <tr>
                         <td className="px-4 py-3.5 font-medium text-slate-950 border-r border-slate-400">
                           {L.extraCharge}
                         </td>
                         <td className="px-4 py-3.5 text-right font-mono font-bold tabular-nums text-slate-950">
-                          {formatDocAmount(activePayment.extraFeePaid, docLang)}
+                          {formatDocAmount(displayedExtra, docLang)}
+                        </td>
+                      </tr>
+                    )}
+                    {waivedAmt > 0 && (
+                      <tr>
+                        <td className="px-4 py-3.5 font-medium text-slate-950 border-r border-slate-400">
+                          {L.waivedDiscount}
+                          {activePayment.waiveReason && (
+                            <span className="block text-xs font-normal text-slate-700 mt-0.5">
+                              {L.waiveReason}: {activePayment.waiveReason}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 text-right font-mono font-bold tabular-nums text-slate-950 whitespace-nowrap">
+                          - {formatDocAmount(waivedAmt, docLang)}
                         </td>
                       </tr>
                     )}
@@ -1206,11 +1439,76 @@ export function DocumentsView({
                         {L.totalReceived}
                       </td>
                       <td className="px-4 py-3.5 text-right text-base font-mono font-bold tabular-nums text-slate-950">
-                        {formatDocAmount(activePayment.tenantTotalPaid, docLang)}
+                        {formatDocAmount(displayedTotal, docLang)}
                       </td>
                     </tr>
                   </tfoot>
                 </table>
+
+                {(receiptSummary.remainingDue > 0 || receiptSummary.priorPaid > 0) && (
+                  <table className="doc-table w-full text-sm border border-slate-900 border-collapse">
+                    <thead>
+                      <tr className="border-b-2 border-slate-950 bg-white">
+                        <th className="text-left px-4 py-2 font-bold text-slate-950 border-r border-slate-400">
+                          {L.balanceSummary}
+                        </th>
+                        <th className="text-right px-4 py-2 font-bold text-slate-950 w-44">
+                          {L.amount}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-400">
+                      <tr>
+                        <td className="px-4 py-2 text-slate-900 border-r border-slate-400">
+                          {L.monthlyTotal}
+                        </td>
+                        <td className="px-4 py-2 text-right font-mono tabular-nums text-slate-950">
+                          {formatDocAmount(receiptSummary.monthlyExpected, docLang)}
+                        </td>
+                      </tr>
+                      {receiptSummary.priorPaid > 0 && (
+                        <tr>
+                          <td className="px-4 py-2 text-slate-900 border-r border-slate-400">
+                            {L.previouslyPaid}
+                          </td>
+                          <td className="px-4 py-2 text-right font-mono tabular-nums text-slate-950">
+                            {formatDocAmount(receiptSummary.priorPaid, docLang)}
+                          </td>
+                        </tr>
+                      )}
+                      <tr>
+                        <td className="px-4 py-2 text-slate-900 border-r border-slate-400">
+                          {L.paidThisReceipt}
+                        </td>
+                        <td className="px-4 py-2 text-right font-mono tabular-nums text-slate-950">
+                          {formatDocAmount(receiptSummary.paidNow, docLang)}
+                        </td>
+                      </tr>
+                      {receiptSummary.waivedTotal > 0 && (
+                        <tr>
+                          <td className="px-4 py-2 text-slate-900 border-r border-slate-400">
+                            {L.waivedDiscount}
+                          </td>
+                          <td className="px-4 py-2 text-right font-mono tabular-nums text-slate-950">
+                            - {formatDocAmount(receiptSummary.waivedTotal, docLang)}
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                    <tfoot className="border-t-2 border-slate-950 bg-white">
+                      <tr>
+                        <td className="px-4 py-2.5 font-bold text-slate-950 border-r border-slate-400">
+                          {receiptSummary.remainingDue > 0
+                            ? L.remainingDue
+                            : `${L.remainingDue} (${L.settledLabel})`}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono font-bold tabular-nums text-slate-950">
+                          {formatDocAmount(receiptSummary.remainingDue, docLang)}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                )}
 
                 {activePayment.tenantNote && (
                   <p className="text-sm font-medium text-slate-900 border border-slate-400 rounded-sm px-4 py-2.5">
@@ -1272,6 +1570,27 @@ export function DocumentsView({
               </div>
             </div>
 
+            {ownerProjection.includeMarkup && (
+              <div className="grid grid-cols-2 border border-slate-900 rounded-sm divide-x divide-slate-900 -mt-4">
+                <div className="px-4 py-3 flex items-center justify-between gap-3">
+                  <span className="text-xs font-bold text-slate-700 uppercase tracking-wide">
+                    {L.totalCollectedWithMarkup}
+                  </span>
+                  <span className="text-base font-mono font-bold text-slate-950 tabular-nums">
+                    {formatDocAmount(ownerProjection.totalTenantCollected || 0, docLang)}
+                  </span>
+                </div>
+                <div className="px-4 py-3 flex items-center justify-between gap-3">
+                  <span className="text-xs font-bold text-slate-700 uppercase tracking-wide">
+                    {L.totalMarkup}
+                  </span>
+                  <span className="text-base font-mono font-bold text-slate-950 tabular-nums">
+                    {formatDocAmount(ownerProjection.totalMarkup || 0, docLang)}
+                  </span>
+                </div>
+              </div>
+            )}
+
             <div className="space-y-2.5">
               <h3 className="text-base font-bold text-slate-950">{L.rentDetails}</h3>
               <table className="doc-table w-full text-sm border border-slate-900 border-collapse">
@@ -1279,8 +1598,18 @@ export function DocumentsView({
                   <tr className="border-b-2 border-slate-950 bg-white">
                     <th className="text-left px-3.5 py-2.5 font-bold text-slate-950 border-r border-slate-400">{L.unit}</th>
                     <th className="text-left px-3.5 py-2.5 font-bold text-slate-950 border-r border-slate-400">{L.tenant}</th>
-                    <th className="text-left px-3.5 py-2.5 font-bold text-slate-950 border-r border-slate-400">{L.date}</th>
-                    <th className="text-right px-3.5 py-2.5 font-bold text-slate-950">{L.amount}</th>
+                    {ownerProjection.includeMarkup ? (
+                      <>
+                        <th className="text-right px-3.5 py-2.5 font-bold text-slate-950 border-r border-slate-400">{L.tenantPaidCol}</th>
+                        <th className="text-right px-3.5 py-2.5 font-bold text-slate-950 border-r border-slate-400">{L.ownerRentCol}</th>
+                        <th className="text-right px-3.5 py-2.5 font-bold text-slate-950">{L.markupCol}</th>
+                      </>
+                    ) : (
+                      <>
+                        <th className="text-left px-3.5 py-2.5 font-bold text-slate-950 border-r border-slate-400">{L.date}</th>
+                        <th className="text-right px-3.5 py-2.5 font-bold text-slate-950">{L.amount}</th>
+                      </>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-400">
@@ -1288,29 +1617,62 @@ export function DocumentsView({
                     <tr key={i}>
                       <td className="px-3.5 py-2.5 font-bold text-slate-950 border-r border-slate-400">{r.unitLabel}</td>
                       <td className="px-3.5 py-2.5 font-medium text-slate-950 border-r border-slate-400">{r.tenantName}</td>
-                      <td className="px-3.5 py-2.5 text-slate-900 border-r border-slate-400 whitespace-nowrap">
-                        {formatDocDate(r.paymentDate, docLang)}
-                      </td>
-                      <td className="px-3.5 py-2.5 text-right font-mono font-bold tabular-nums text-slate-950 whitespace-nowrap">
-                        {formatDocAmount(r.ownerAmount, docLang)}
-                      </td>
+                      {ownerProjection.includeMarkup ? (
+                        <>
+                          <td className="px-3.5 py-2.5 text-right font-mono font-bold tabular-nums text-slate-950 border-r border-slate-400 whitespace-nowrap">
+                            {formatDocAmount(r.tenantAmount ?? r.ownerAmount, docLang)}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right font-mono font-bold tabular-nums text-slate-950 border-r border-slate-400 whitespace-nowrap">
+                            {formatDocAmount(r.ownerAmount, docLang)}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right font-mono font-bold tabular-nums text-slate-950 whitespace-nowrap">
+                            {formatDocAmount(r.markupAmount ?? 0, docLang)}
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="px-3.5 py-2.5 text-slate-900 border-r border-slate-400 whitespace-nowrap">
+                            {formatDocDate(r.paymentDate, docLang)}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-right font-mono font-bold tabular-nums text-slate-950 whitespace-nowrap">
+                            {formatDocAmount(r.ownerAmount, docLang)}
+                          </td>
+                        </>
+                      )}
                     </tr>
                   ))}
                   {ownerProjection.rows.length === 0 && (
                     <tr>
-                      <td colSpan={4} className="px-3.5 py-4 text-center text-slate-600">{L.noPayments}</td>
+                      <td colSpan={ownerProjection.includeMarkup ? 5 : 4} className="px-3.5 py-4 text-center text-slate-600">{L.noPayments}</td>
                     </tr>
                   )}
                 </tbody>
                 <tfoot className="border-t-2 border-slate-950 bg-white">
-                  <tr>
-                    <td colSpan={3} className="px-3.5 py-2.5 text-right font-bold text-slate-950 border-r border-slate-400">
-                      {L.totalOwnerRent}
-                    </td>
-                    <td className="px-3.5 py-2.5 text-right font-mono font-bold tabular-nums text-slate-950 whitespace-nowrap">
-                      {formatDocAmount(ownerProjection.grossOwnerRent, docLang)}
-                    </td>
-                  </tr>
+                  {ownerProjection.includeMarkup ? (
+                    <tr>
+                      <td colSpan={2} className="px-3.5 py-2.5 text-right font-bold text-slate-950 border-r border-slate-400">
+                        {isBn ? 'মোট হিসাব' : 'Totals'}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-mono font-bold tabular-nums text-slate-950 border-r border-slate-400 whitespace-nowrap">
+                        {formatDocAmount(ownerProjection.totalTenantCollected || 0, docLang)}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-mono font-bold tabular-nums text-slate-950 border-r border-slate-400 whitespace-nowrap">
+                        {formatDocAmount(ownerProjection.grossOwnerRent, docLang)}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-mono font-bold tabular-nums text-slate-950 whitespace-nowrap">
+                        {formatDocAmount(ownerProjection.totalMarkup || 0, docLang)}
+                      </td>
+                    </tr>
+                  ) : (
+                    <tr>
+                      <td colSpan={3} className="px-3.5 py-2.5 text-right font-bold text-slate-950 border-r border-slate-400">
+                        {L.totalOwnerRent}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-mono font-bold tabular-nums text-slate-950 whitespace-nowrap">
+                        {formatDocAmount(ownerProjection.grossOwnerRent, docLang)}
+                      </td>
+                    </tr>
+                  )}
                 </tfoot>
               </table>
             </div>
@@ -1369,8 +1731,65 @@ export function DocumentsView({
               </div>
             </div>
 
+            <div className="space-y-2.5 pt-2 border-t border-slate-400">
+              <div>
+                <h3 className="text-base font-bold text-slate-950">{L.ownerDueSection}</h3>
+                <p className="text-xs text-slate-700 mt-0.5">{L.ownerDueNotice}</p>
+              </div>
+              {ownerProjection.dueItems && ownerProjection.dueItems.length > 0 ? (
+                <table className="doc-table w-full text-sm border border-slate-900 border-collapse">
+                  <thead>
+                    <tr className="border-b-2 border-slate-950 bg-white">
+                      <th className="text-left px-3 py-2 font-bold text-slate-950 border-r border-slate-400">{L.period}</th>
+                      <th className="text-left px-3 py-2 font-bold text-slate-950 border-r border-slate-400">{L.unit}</th>
+                      <th className="text-left px-3 py-2 font-bold text-slate-950 border-r border-slate-400">{L.tenant}</th>
+                      <th className="text-right px-3 py-2 font-bold text-slate-950 border-r border-slate-400">{L.ownerRentCol}</th>
+                      <th className="text-right px-3 py-2 font-bold text-slate-950 border-r border-slate-400">{L.ownerPaidCol}</th>
+                      <th className="text-right px-3 py-2 font-bold text-slate-950">{L.ownerDueCol}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-400">
+                    {ownerProjection.dueItems.map((d, idx) => (
+                      <tr key={idx}>
+                        <td className="px-3 py-2 text-slate-900 border-r border-slate-400 whitespace-nowrap">
+                          {formatDocMonth(d.billingMonth, docLang)}
+                        </td>
+                        <td className="px-3 py-2 font-bold text-slate-950 border-r border-slate-400">{d.unitLabel}</td>
+                        <td className="px-3 py-2 text-slate-950 border-r border-slate-400">{d.tenantName}</td>
+                        <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-950 border-r border-slate-400 whitespace-nowrap">
+                          {formatDocAmount(d.ownerExpected, docLang)}
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-950 border-r border-slate-400 whitespace-nowrap">
+                          {formatDocAmount(d.ownerPaid, docLang)}
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono font-bold tabular-nums text-slate-950 whitespace-nowrap">
+                          {formatDocAmount(d.ownerDue, docLang)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot className="border-t-2 border-slate-950 bg-white">
+                    <tr>
+                      <td colSpan={5} className="px-3 py-2 text-right font-bold text-slate-950 border-r border-slate-400">
+                        {L.totalOwnerDue}
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono font-bold tabular-nums text-slate-950 whitespace-nowrap">
+                        {formatDocAmount(ownerProjection.totalOwnerDue || 0, docLang)}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              ) : (
+                <p className="text-sm text-slate-700 border border-slate-400 rounded-sm px-4 py-2.5">
+                  {L.allOwnerDuesSettled}
+                </p>
+              )}
+            </div>
+
             <div className="no-print text-xs text-slate-500">
-              Confidential projection: shows strictly owner-agreed amounts minus selected property expenses. Your private markup is omitted.
+              {ownerProjection.includeMarkup
+                ? L.withMarkupNotice
+                : 'Confidential projection: shows strictly owner-agreed amounts minus selected property expenses. Your private markup is omitted.'}
             </div>
           </div>
         )}
