@@ -83,6 +83,9 @@ export interface PaymentRecord {
   /** Confidential retained management markup = tenantTotalPaid - ownerPayoutAmount. */
   managerMarkup: number;
   expectedTotal: number;
+  /** Optional rent amount waived under special consideration (settles balance without cash received). */
+  waivedAmount?: number;
+  waiveReason?: string;
   paymentMethod: PaymentMethod;
   status: PaymentStatus;
   tenantNote?: string;
@@ -247,6 +250,16 @@ export interface TenantReceiptProjection {
   dueDay: number;
   lineItems: Array<{ description: string; amount: number }>;
   totalPaid: number;
+  waivedAmount?: number;
+  waiveReason?: string;
+  withoutMarkup?: boolean;
+  balanceSummary?: {
+    monthlyExpected: number;
+    priorPaid: number;
+    paidNow: number;
+    waivedTotal: number;
+    remainingDue: number;
+  };
   tenantNote: string;
   issuerName: string;
   issuerPhone: string;
@@ -258,8 +271,21 @@ export interface OwnerStatementLine {
   tenantName: string;
   billingMonth: string;
   ownerAmount: number;
+  tenantAmount?: number;
+  markupAmount?: number;
   paymentDate: string;
   status: string;
+}
+
+export interface OwnerStatementDueItem {
+  billingMonth: string;
+  unitLabel: string;
+  tenantName: string;
+  kind: 'partial' | 'unpaid';
+  dueState: 'past_due' | 'due_soon' | 'upcoming';
+  ownerExpected: number;
+  ownerPaid: number;
+  ownerDue: number;
 }
 
 export interface OwnerStatementProjection {
@@ -270,9 +296,14 @@ export interface OwnerStatementProjection {
   periodLabel: string;
   deductionScopeLabel?: string;
   generatedDate: string;
+  includeMarkup?: boolean;
   rows: OwnerStatementLine[];
   expenses: Array<{ date: string; category: string; title: string; amount: number }>;
+  dueItems?: OwnerStatementDueItem[];
+  totalOwnerDue?: number;
   grossOwnerRent: number;
+  totalTenantCollected?: number;
+  totalMarkup?: number;
   totalExpenses: number;
   netOwnerPayable: number;
   managerName: string;
