@@ -52,12 +52,12 @@ export function MonthPicker({ value, onChange }: Props) {
 
   return (
     <div ref={wrapperRef} className="relative inline-flex items-center">
-      <div className="inline-flex items-center bg-white border border-slate-300 rounded-md overflow-hidden shadow-2xs">
+      <div className="inline-flex items-center bg-white border border-[#dce4e0] rounded-lg overflow-hidden shadow-[0_1px_2px_rgba(15,26,23,0.03)]">
         <button
           type="button"
           onClick={() => onChange(stepMonth(value, -1))}
           aria-label="Previous month"
-          className="px-2 py-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900 border-r border-slate-200 transition-colors"
+          className="px-2 py-1.5 text-[#52635e] hover:bg-[#f4f6f5] hover:text-[#0f1a17] border-r border-[#e8ede9] transition-colors min-h-[38px]"
         >
           <ChevronLeft className="w-3.5 h-3.5" />
         </button>
@@ -67,9 +67,9 @@ export function MonthPicker({ value, onChange }: Props) {
           onClick={() => setOpen((prev) => !prev)}
           aria-expanded={open}
           aria-label="Select billing month"
-          className="inline-flex items-center gap-1.5 px-2 sm:px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-50 whitespace-nowrap transition-colors min-w-[96px] sm:min-w-[128px] justify-center min-h-[36px]"
+          className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[#0f1a17] hover:bg-[#f8faf9] whitespace-nowrap transition-colors min-w-[96px] sm:min-w-[132px] justify-center min-h-[38px]"
         >
-          <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0 hidden sm:inline" />
+          <Calendar className="w-3.5 h-3.5 text-[#065f46] shrink-0 hidden sm:inline" />
           <span>{formatBillingMonth(value)}</span>
         </button>
 
@@ -77,29 +77,29 @@ export function MonthPicker({ value, onChange }: Props) {
           type="button"
           onClick={() => onChange(stepMonth(value, 1))}
           aria-label="Next month"
-          className="px-2 py-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900 border-l border-slate-200 transition-colors"
+          className="px-2 py-1.5 text-[#52635e] hover:bg-[#f4f6f5] hover:text-[#0f1a17] border-l border-[#e8ede9] transition-colors min-h-[38px]"
         >
           <ChevronRight className="w-3.5 h-3.5" />
         </button>
       </div>
 
       {open && (
-        <div className="absolute right-0 top-full mt-1.5 z-50 w-64 bg-white border border-slate-300 rounded-lg shadow-lg p-3 space-y-3">
+        <div className="animate-panel-settle absolute right-0 top-full mt-2 z-50 w-64 bg-white border border-[#dce4e0] rounded-xl shadow-[0_14px_32px_-8px_rgba(15,26,23,0.14)] p-3.5 space-y-3">
           <div className="flex items-center justify-between">
             <button
               type="button"
               onClick={() => setViewYear((y) => y - 1)}
               aria-label="Previous year"
-              className="p-1 text-slate-600 hover:bg-slate-100 rounded"
+              className="p-1.5 text-[#52635e] hover:bg-[#f4f6f5] hover:text-[#0f1a17] rounded-lg transition-colors"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="text-sm font-semibold text-slate-900 font-mono">{viewYear}</span>
+            <span className="text-sm font-semibold text-[#0f1a17] font-mono tabular-nums">{viewYear}</span>
             <button
               type="button"
               onClick={() => setViewYear((y) => y + 1)}
               aria-label="Next year"
-              className="p-1 text-slate-600 hover:bg-slate-100 rounded"
+              className="p-1.5 text-[#52635e] hover:bg-[#f4f6f5] hover:text-[#0f1a17] rounded-lg transition-colors"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -119,12 +119,12 @@ export function MonthPicker({ value, onChange }: Props) {
                     onChange(ym);
                     setOpen(false);
                   }}
-                  className={`py-2 text-xs font-medium rounded-md transition-colors ${
+                  className={`py-2 text-xs font-medium rounded-lg transition-colors ${
                     isSelected
-                      ? 'bg-slate-900 text-white'
+                      ? 'bg-[#065f46] text-white font-semibold'
                       : isCurrent
-                        ? 'bg-slate-100 text-slate-900 border border-slate-300 hover:bg-slate-200'
-                        : 'text-slate-700 hover:bg-slate-100'
+                        ? 'bg-[#ecfdf5] text-[#065f46] border border-[#a7f3d0] hover:bg-[#d1fae5]'
+                        : 'text-[#33413d] hover:bg-[#f4f6f5]'
                   }`}
                 >
                   {label}
@@ -133,21 +133,21 @@ export function MonthPicker({ value, onChange }: Props) {
             })}
           </div>
 
-          <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-xs">
+          <div className="pt-2.5 border-t border-[#e8ede9] flex items-center justify-between text-xs">
             <button
               type="button"
               onClick={() => {
                 onChange(currentYm);
                 setOpen(false);
               }}
-              className="font-medium text-slate-700 hover:text-slate-900 underline underline-offset-2"
+              className="font-semibold text-[#065f46] hover:text-[#047857] underline underline-offset-2"
             >
               This Month
             </button>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="text-slate-500 hover:text-slate-800"
+              className="text-[#52635e] hover:text-[#0f1a17]"
             >
               Close
             </button>
