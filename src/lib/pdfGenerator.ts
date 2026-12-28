@@ -72,7 +72,9 @@ export function generateTenantReceiptPDF(data: TenantReceiptProjection): void {
   drawHeader(
     doc,
     'OFFICIAL RENT RECEIPT',
-    `${data.propertyName}${data.propertyAddress ? ' — ' + data.propertyAddress : ''}`,
+    `${data.propertyName}${data.propertyAddress ? ' — ' + data.propertyAddress : ''}${
+      data.withoutMarkup ? ' (Without Markup)' : ''
+    }`,
     [
       `Receipt No: ${data.receiptNumber}`,
       `Date Issued: ${formatShortDate(data.paymentDate)}`,
@@ -108,10 +110,18 @@ export function generateTenantReceiptPDF(data: TenantReceiptProjection): void {
     64
   );
 
+  const receiptBody = data.lineItems.map((item) => [item.description, formatPdfBDT(item.amount)]);
+  if (data.waivedAmount && data.waivedAmount > 0) {
+    receiptBody.push([
+      `Waived (Special Consideration)${data.waiveReason ? ' — ' + data.waiveReason : ''}`,
+      `- ${formatPdfBDT(data.waivedAmount)}`,
+    ]);
+  }
+
   autoTable(doc, {
     startY: 78,
     head: [['Description', 'Amount']],
-    body: data.lineItems.map((item) => [item.description, formatPdfBDT(item.amount)]),
+    body: receiptBody,
     foot: [['TOTAL RECEIVED', formatPdfBDT(data.totalPaid)]],
     theme: 'grid',
     styles: {
@@ -129,7 +139,51 @@ export function generateTenantReceiptPDF(data: TenantReceiptProjection): void {
     },
   });
 
-  const finalY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 125;
+  let finalY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 125;
+
+  if (
+    data.balanceSummary &&
+    (data.balanceSummary.remainingDue > 0 || data.balanceSummary.priorPaid > 0)
+  ) {
+    const bs = data.balanceSummary;
+    const summaryRows: Array<[string, string]> = [
+      ['Monthly Total', formatPdfBDT(bs.monthlyExpected)],
+    ];
+    if (bs.priorPaid > 0) {
+      summaryRows.push(['Previously Paid', formatPdfBDT(bs.priorPaid)]);
+    }
+    summaryRows.push(['Paid This Receipt', formatPdfBDT(bs.paidNow)]);
+    if (bs.waivedTotal > 0) {
+      summaryRows.push(['Waived (Special Consideration)', `- ${formatPdfBDT(bs.waivedTotal)}`]);
+    }
+
+    autoTable(doc, {
+      startY: finalY + 8,
+      head: [['Balance Summary', 'Amount']],
+      body: summaryRows,
+      foot: [
+        [
+          bs.remainingDue > 0 ? 'REMAINING DUE BALANCE' : 'REMAINING DUE (SETTLED IN FULL)',
+          formatPdfBDT(bs.remainingDue),
+        ],
+      ],
+      theme: 'grid',
+      styles: {
+        fontSize: 10,
+        cellPadding: 3.5,
+        textColor: INK,
+        lineColor: BORDER,
+        lineWidth: 0.25,
+      },
+      headStyles: { ...INK_SAVER_HEAD, fontSize: 10 },
+      footStyles: { ...INK_SAVER_FOOT, fontSize: 11 },
+      columnStyles: {
+        0: { cellWidth: 130 },
+        1: { cellWidth: 52, halign: 'right', fontStyle: 'bold' },
+      },
+    });
+    finalY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || finalY + 35;
+  }
 
   if (data.tenantNote) {
     doc.setFont('helvetica', 'bold');
@@ -138,7 +192,7 @@ export function generateTenantReceiptPDF(data: TenantReceiptProjection): void {
     doc.text(`Note: ${data.tenantNote}`, 14, finalY + 12, { maxWidth: 182 });
   }
 
-  const sigY = Math.max(finalY + 40, 180);
+  const sigY = Math.max(finalY + 36, 185);
   doc.setDrawColor(...INK);
   doc.setLineWidth(0.4);
   doc.line(14, sigY, 78, sigY);
@@ -208,8 +262,12 @@ export function generateOwnerStatementPDF(data: OwnerStatementProjection): void 
     19,
     67
   );
+  const showMarkup = Boolean(data.includeMarkup);
+
   doc.text(
-    `Rent: ${formatPdfBDT(data.grossOwnerRent)}  -  Expenses: ${formatPdfBDT(data.totalExpenses)}`,
+    showMarkup
+      ? `Collected: ${formatPdfBDT(data.totalTenantCollected || 0)}  |  Markup: ${formatPdfBDT(data.totalMarkup || 0)}`
+      : `Rent: ${formatPdfBDT(data.grossOwnerRent)}  -  Expenses: ${formatPdfBDT(data.totalExpenses)}`,
     122,
     67
   );
@@ -217,23 +275,55 @@ export function generateOwnerStatementPDF(data: OwnerStatementProjection): void 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
   doc.setTextColor(...INK);
-  doc.text('Rent Disbursement Details', 14, 82);
+  doc.text(
+    showMarkup ? 'Rent Collection Details (With Markup)' : 'Rent Disbursement Details',
+    14,
+    82
+  );
 
   autoTable(doc, {
     startY: 86,
-    head: [['Unit / Shop', 'Tenant', 'Month', 'Date', 'Status', 'Amount']],
+    head: showMarkup
+      ? [['Unit / Shop', 'Tenant', 'Date', 'Tenant Paid', 'Owner Rent', 'Markup']]
+      : [['Unit / Shop', 'Tenant', 'Month', 'Date', 'Status', 'Amount']],
     body:
       data.rows.length > 0
-        ? data.rows.map((r) => [
-            r.unitLabel,
-            r.tenantName,
-            r.billingMonth,
-            formatShortDate(r.paymentDate),
-            r.status.toUpperCase(),
-            formatPdfBDT(r.ownerAmount),
-          ])
-        : [['No disbursements recorded for this period.', '', '', '', '', formatPdfBDT(0)]],
-    foot: [['', '', '', '', 'Total Rent', formatPdfBDT(data.grossOwnerRent)]],
+        ? data.rows.map((r) =>
+            showMarkup
+              ? [
+                  r.unitLabel,
+                  r.tenantName,
+                  formatShortDate(r.paymentDate),
+                  formatPdfBDT(r.tenantAmount ?? r.ownerAmount),
+                  formatPdfBDT(r.ownerAmount),
+                  formatPdfBDT(r.markupAmount ?? 0),
+                ]
+              : [
+                  r.unitLabel,
+                  r.tenantName,
+                  r.billingMonth,
+                  formatShortDate(r.paymentDate),
+                  r.status.toUpperCase(),
+                  formatPdfBDT(r.ownerAmount),
+                ]
+          )
+        : [
+            showMarkup
+              ? ['No disbursements recorded for this period.', '', '', formatPdfBDT(0), formatPdfBDT(0), formatPdfBDT(0)]
+              : ['No disbursements recorded for this period.', '', '', '', '', formatPdfBDT(0)],
+          ],
+    foot: showMarkup
+      ? [
+          [
+            '',
+            '',
+            'Totals',
+            formatPdfBDT(data.totalTenantCollected || 0),
+            formatPdfBDT(data.grossOwnerRent),
+            formatPdfBDT(data.totalMarkup || 0),
+          ],
+        ]
+      : [['', '', '', '', 'Total Rent', formatPdfBDT(data.grossOwnerRent)]],
     theme: 'grid',
     styles: {
       fontSize: 10,
@@ -244,10 +334,17 @@ export function generateOwnerStatementPDF(data: OwnerStatementProjection): void 
     },
     headStyles: { ...INK_SAVER_HEAD, fontSize: 10 },
     footStyles: { ...INK_SAVER_FOOT, fontSize: 10.5 },
-    columnStyles: {
-      0: { fontStyle: 'bold' },
-      5: { halign: 'right', fontStyle: 'bold' },
-    },
+    columnStyles: showMarkup
+      ? {
+          0: { fontStyle: 'bold' },
+          3: { halign: 'right', fontStyle: 'bold' },
+          4: { halign: 'right', fontStyle: 'bold' },
+          5: { halign: 'right', fontStyle: 'bold' },
+        }
+      : {
+          0: { fontStyle: 'bold' },
+          5: { halign: 'right', fontStyle: 'bold' },
+        },
   });
 
   let nextY =
@@ -299,7 +396,81 @@ export function generateOwnerStatementPDF(data: OwnerStatementProjection): void 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
   doc.setTextColor(...MUTED);
-  doc.text('Confidential owner payout statement.', 14, nextY + 9.5);
+  doc.text(
+    showMarkup
+      ? 'Internal statement (includes markup).'
+      : 'Confidential owner payout statement.',
+    14,
+    nextY + 9.5
+  );
+
+  // Pending & Due Payments section (owner-agreed rates across current and past months)
+  if (data.dueItems && data.dueItems.length > 0) {
+    let duesY = nextY + 26;
+    if (duesY > 245) {
+      doc.addPage();
+      duesY = 20;
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.setTextColor(...INK);
+    doc.text('Pending & Due Payments (Owner Share)', 14, duesY);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.8);
+    doc.setTextColor(...MUTED);
+    doc.text(
+      'Uncollected rent at owner-agreed rates from Dec 2026 through this statement month. Excluded from Net Payable above.',
+      14,
+      duesY + 5
+    );
+
+    autoTable(doc, {
+      startY: duesY + 8,
+      head: [['Month', 'Unit / Shop', 'Tenant', 'Status', 'Owner Rent', 'Paid', 'Owner Due']],
+      body: data.dueItems.map((d) => [
+        d.billingMonth,
+        d.unitLabel,
+        d.tenantName,
+        d.kind === 'partial'
+          ? 'PARTIAL'
+          : d.dueState === 'past_due'
+            ? 'OVERDUE'
+            : 'DUE',
+        formatPdfBDT(d.ownerExpected),
+        formatPdfBDT(d.ownerPaid),
+        formatPdfBDT(d.ownerDue),
+      ]),
+      foot: [
+        [
+          '',
+          '',
+          '',
+          '',
+          '',
+          'Total Owner Due',
+          formatPdfBDT(data.totalOwnerDue ?? data.dueItems.reduce((s, d) => s + d.ownerDue, 0)),
+        ],
+      ],
+      theme: 'grid',
+      styles: {
+        fontSize: 9.2,
+        cellPadding: 3,
+        textColor: INK,
+        lineColor: BORDER,
+        lineWidth: 0.25,
+      },
+      headStyles: { ...INK_SAVER_HEAD, fontSize: 9.2 },
+      footStyles: { ...INK_SAVER_FOOT, fontSize: 10 },
+      columnStyles: {
+        1: { fontStyle: 'bold' },
+        4: { halign: 'right' },
+        5: { halign: 'right' },
+        6: { halign: 'right', fontStyle: 'bold' },
+      },
+    });
+  }
 
   doc.save(`Owner-Statement-${data.statementNumber}.pdf`);
 }
