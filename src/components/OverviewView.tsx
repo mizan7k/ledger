@@ -20,6 +20,8 @@ import type {
   UnitRecord,
 } from '../types';
 import {
+  computeAllOutstandingDues,
+  computeUnitMonthBalance,
   formatBDT,
   formatBillingMonth,
   getDueDateStatus,
@@ -37,6 +39,7 @@ interface Props {
   selectedPropertyId: string;
   selectedMonth: string;
   onNavigate: (tab: NavTab) => void;
+  onReviewDues?: () => void;
   onQuickPay: (unit: UnitRecord) => void;
 }
 
@@ -49,6 +52,7 @@ export function OverviewView({
   selectedPropertyId,
   selectedMonth,
   onNavigate,
+  onReviewDues,
   onQuickPay,
 }: Props) {
   const scopedProperties = useMemo(
@@ -190,19 +194,46 @@ export function OverviewView({
     });
   }, [snapshots, selectedMonth, selectedPropertyId, metrics.occupancyRate]);
 
-  // Unpaid or partial occupied units for current month
+  // Cross-month open partial & unpaid balances so forgotten dues always surface
+  const outstandingDues = useMemo(
+    () =>
+      computeAllOutstandingDues(units, payments, properties, selectedMonth, selectedPropertyId),
+    [units, payments, properties, selectedMonth, selectedPropertyId]
+  );
+
+  const outstandingSummary = useMemo(() => {
+    const totalDue = outstandingDues.reduce((s, item) => s + item.due, 0);
+    const months = Array.from(new Set(outstandingDues.map((i) => i.billingMonth))).sort();
+    const partialCount = outstandingDues.filter((i) => i.kind === 'partial').length;
+    return {
+      totalDue,
+      count: outstandingDues.length,
+      partialCount,
+      monthCount: months.length,
+      oldestMonth: months[0] || '',
+    };
+  }, [outstandingDues]);
+
+  // Unpaid or partial occupied units for current month (excludes waived-settled balances)
   const unpaidUnits = useMemo(() => {
     return scopedUnits
       .filter((u) => u.status === 'occupied')
       .map((u) => {
-        const expected = getUnitExpectedTotal(u);
-        const paid = monthPayments
-          .filter((p) => p.unitId === u.id)
-          .reduce((s, p) => s + (p.tenantTotalPaid || 0), 0);
+        const unitPays = monthPayments.filter((p) => p.unitId === u.id);
+        const bal = computeUnitMonthBalance(u, unitPays);
         const prop = properties.find((p) => p.id === u.propertyId);
         const dueDay = prop?.dueDay || 10;
         const dueState = getDueDateStatus(selectedMonth, dueDay);
-        return { unit: u, propertyName: prop?.name || '', dueDay, expected, paid, due: Math.max(expected - paid, 0), dueState };
+        return {
+          unit: u,
+          propertyName: prop?.name || '',
+          dueDay,
+          expected: bal.expected,
+          paid: bal.paid,
+          waived: bal.waived,
+          due: bal.balance,
+          dueState,
+        };
       })
       .filter((item) => item.due > 0)
       .sort((a, b) => b.due - a.due);
@@ -218,47 +249,92 @@ export function OverviewView({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-fade-in">
+      {/* Cross-Month Due Payments Alert Banner */}
+      {outstandingSummary.count > 0 && (
+        <section className="bg-amber-50/90 border border-amber-200 rounded-xl px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-amber-100 border border-amber-200/80 flex items-center justify-center shrink-0 mt-0.5">
+              <AlertCircle className="w-4 h-4 text-[#b45309]" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-amber-950">
+                {formatBDT(outstandingSummary.totalDue)} total due across{' '}
+                {outstandingSummary.count} open balance{outstandingSummary.count === 1 ? '' : 's'}
+              </p>
+              <p className="text-xs text-amber-900/90 mt-0.5">
+                {outstandingSummary.monthCount} month{outstandingSummary.monthCount === 1 ? '' : 's'}
+                {outstandingSummary.oldestMonth
+                  ? ` (oldest: ${formatBillingMonth(outstandingSummary.oldestMonth)})`
+                  : ''}
+                {outstandingSummary.partialCount > 0
+                  ? ` · ${outstandingSummary.partialCount} partial payment${outstandingSummary.partialCount === 1 ? '' : 's'}`
+                  : ''}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => (onReviewDues ? onReviewDues() : onNavigate('ledger'))}
+            className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#b45309] rounded-lg hover:bg-amber-800 transition-colors whitespace-nowrap shrink-0"
+          >
+            Review Due Payments
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </section>
+      )}
+
       {/* Primary Financial Ledger KPIs */}
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs font-medium text-slate-500">Gross Monthly Potential</p>
-          <p className="mt-1.5 text-2xl font-semibold font-mono tabular-nums text-slate-900">
+        <div className="ui-card p-5">
+          <p className="text-xs font-medium text-[#52635e]">Gross Monthly Potential</p>
+          <p className="mt-2 text-2xl font-semibold font-mono tabular-nums text-[#0f1a17]">
             {formatBDT(metrics.grossExpectedAll)}
           </p>
-          <p className="mt-1.5 text-xs text-slate-500 font-mono tabular-nums">
+          <p className="mt-2 text-xs text-[#6a7c76] font-mono tabular-nums">
             Base {formatBDT(metrics.totalBaseRent)} · Utility {formatBDT(metrics.totalUtilityExpected)}
           </p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs font-medium text-slate-500">
-            Collected ({formatBillingMonth(selectedMonth)})
-          </p>
-          <p className="mt-1.5 text-2xl font-semibold font-mono tabular-nums text-emerald-700">
+        <div className="ui-card p-5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-[#52635e]">
+              Collected ({formatBillingMonth(selectedMonth)})
+            </p>
+            <span className="text-xs font-mono tabular-nums font-semibold text-[#065f46]">
+              {metrics.collectionRate.toFixed(0)}%
+            </span>
+          </div>
+          <p className="mt-2 text-2xl font-semibold font-mono tabular-nums text-[#065f46]">
             {formatBDT(metrics.totalCollected)}
           </p>
-          <p className="mt-1.5 text-xs text-slate-500 font-mono tabular-nums">
-            {metrics.collectionRate.toFixed(1)}% of {formatBDT(metrics.activeExpected)} due
+          <div className="mt-2.5 h-1.5 w-full rounded-full bg-[#e8ede9] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[#065f46] transition-all duration-500"
+              style={{ width: `${Math.max(metrics.collectionRate, 0)}%` }}
+            />
+          </div>
+          <p className="mt-1.5 text-xs text-[#6a7c76] font-mono tabular-nums">
+            of {formatBDT(metrics.activeExpected)} expected
           </p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs font-medium text-slate-500">Seasonal Net Projections</p>
-          <p className="mt-1.5 text-2xl font-semibold font-mono tabular-nums text-slate-900">
+        <div className="ui-card p-5">
+          <p className="text-xs font-medium text-[#52635e]">Seasonal Net Projections</p>
+          <p className="mt-2 text-2xl font-semibold font-mono tabular-nums text-[#0f1a17]">
             {formatBDT(metrics.winterNet)}
           </p>
-          <p className="mt-1.5 text-xs text-slate-500 font-mono tabular-nums">
+          <p className="mt-2 text-xs text-[#6a7c76] font-mono tabular-nums">
             Winter {formatBDT(metrics.winterNet)} · Summer {formatBDT(metrics.summerNet)}
           </p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs font-medium text-slate-500">Occupancy & Vacant Loss</p>
-          <p className="mt-1.5 text-2xl font-semibold font-mono tabular-nums text-slate-900">
+        <div className="ui-card p-5">
+          <p className="text-xs font-medium text-[#52635e]">Occupancy &amp; Vacant Loss</p>
+          <p className="mt-2 text-2xl font-semibold font-mono tabular-nums text-[#0f1a17]">
             {metrics.occupancyRate.toFixed(1)}%
           </p>
-          <p className="mt-1.5 text-xs text-slate-500 font-mono tabular-nums">
+          <p className="mt-2 text-xs text-[#6a7c76] font-mono tabular-nums">
             {metrics.occupiedCount}/{metrics.totalUnits} occupied
             {metrics.lostRevenue > 0 ? ` · ${formatBDT(metrics.lostRevenue)} lost` : ' · No vacancy'}
           </p>
@@ -266,35 +342,37 @@ export function OverviewView({
       </section>
 
       {/* Private Manager Reconciliation Row */}
-      <section className="bg-white border border-slate-200 rounded-lg px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <section className="bg-[#f8faf9] border border-[#dce4e0] rounded-xl px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
-          <p className="text-xs font-medium text-slate-500">Private Manager Reconciliation · {formatBillingMonth(selectedMonth)}</p>
-          <p className="text-sm text-slate-600 mt-0.5">
+          <p className="text-xs font-semibold text-[#33413d]">
+            Private Manager Reconciliation · {formatBillingMonth(selectedMonth)}
+          </p>
+          <p className="text-xs sm:text-sm text-[#52635e] mt-0.5">
             Confidential markup totals are excluded from Tenant Receipts and Owner Payout Statements.
           </p>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 text-left lg:text-right">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-5 sm:gap-7 text-left lg:text-right">
           <div>
-            <p className="text-xs text-slate-500">Tenant Collected</p>
-            <p className="font-mono tabular-nums text-sm font-semibold text-slate-900">
+            <p className="text-xs text-[#6a7c76]">Tenant Collected</p>
+            <p className="font-mono tabular-nums text-sm font-semibold text-[#0f1a17] mt-0.5">
               {formatBDT(metrics.totalCollected)}
             </p>
           </div>
           <div>
-            <p className="text-xs text-slate-500">Owner Payable</p>
-            <p className="font-mono tabular-nums text-sm font-semibold text-slate-900">
+            <p className="text-xs text-[#6a7c76]">Owner Payable</p>
+            <p className="font-mono tabular-nums text-sm font-semibold text-[#0f1a17] mt-0.5">
               {formatBDT(metrics.totalOwnerPayable)}
             </p>
           </div>
           <div>
-            <p className="text-xs text-slate-500">Expenses Logged</p>
-            <p className="font-mono tabular-nums text-sm font-semibold text-amber-700">
+            <p className="text-xs text-[#6a7c76]">Expenses Logged</p>
+            <p className="font-mono tabular-nums text-sm font-semibold text-[#b45309] mt-0.5">
               {formatBDT(metrics.totalExpenses)}
             </p>
           </div>
           <div>
-            <p className="text-xs text-slate-500">Your Markup Kept</p>
-            <p className="font-mono tabular-nums text-sm font-semibold text-blue-700">
+            <p className="text-xs text-[#6a7c76]">Your Markup Kept</p>
+            <p className="font-mono tabular-nums text-sm font-semibold text-[#1d4ed8] mt-0.5">
               {formatBDT(metrics.totalMarkup)}
             </p>
           </div>
@@ -303,16 +381,16 @@ export function OverviewView({
 
       {/* Charts */}
       <section className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        <div className="xl:col-span-2 bg-white border border-slate-200 rounded-lg p-5">
+        <div className="xl:col-span-2 ui-card p-5">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">6-Month Collection vs Expenses</h3>
-              <p className="text-xs text-slate-500 mt-0.5">Monthly cashflow in BDT (৳)</p>
+              <h3 className="font-display text-sm font-semibold text-[#0f1a17]">6-Month Collection vs Expenses</h3>
+              <p className="text-xs text-[#6a7c76] mt-0.5">Monthly cashflow in BDT (৳)</p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('expenses')}
-              className="text-xs font-medium text-blue-700 hover:text-blue-800 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+              className="text-xs font-semibold text-[#065f46] hover:text-[#047857] inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
             >
               Manage Expenses
               <ArrowRight className="w-3.5 h-3.5" />
@@ -321,35 +399,40 @@ export function OverviewView({
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={cashflowChartData} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#e8ede9" vertical={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#52635e' }} axisLine={false} tickLine={false} />
                 <YAxis
-                  tick={{ fontSize: 11, fill: '#64748b' }}
+                  tick={{ fontSize: 11, fill: '#52635e' }}
                   axisLine={false}
                   tickLine={false}
                   tickFormatter={(v) => `${Math.round(v / 1000)}k`}
                 />
                 <Tooltip
                   formatter={(value: unknown) => formatBDT(Number(value) || 0)}
-                  contentStyle={{ borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 12 }}
+                  contentStyle={{
+                    borderRadius: 10,
+                    border: '1px solid #dce4e0',
+                    boxShadow: '0 8px 20px -6px rgba(15,26,23,0.1)',
+                    fontSize: 12,
+                  }}
                 />
-                <Bar dataKey="Collected" fill="#0f172a" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="Expenses" fill="#94a3b8" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="Collected" fill="#065f46" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="Expenses" fill="#cbd5e1" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-5">
+        <div className="ui-card p-5">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">Occupancy Rate Trend</h3>
-              <p className="text-xs text-slate-500 mt-0.5">Historical monthly snapshots (%)</p>
+              <h3 className="font-display text-sm font-semibold text-[#0f1a17]">Occupancy Rate Trend</h3>
+              <p className="text-xs text-[#6a7c76] mt-0.5">Historical monthly snapshots (%)</p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('units')}
-              className="text-xs font-medium text-blue-700 hover:text-blue-800 whitespace-nowrap shrink-0"
+              className="text-xs font-semibold text-[#065f46] hover:text-[#047857] whitespace-nowrap shrink-0 transition-colors"
             >
               Units
             </button>
@@ -357,20 +440,26 @@ export function OverviewView({
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={occupancyTrendData} margin={{ top: 4, right: 12, left: -12, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#e8ede9" vertical={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#52635e' }} axisLine={false} tickLine={false} />
+                <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: '#52635e' }} axisLine={false} tickLine={false} />
                 <Tooltip
                   formatter={(value: unknown) => `${Number(value) || 0}%`}
-                  contentStyle={{ borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 12 }}
+                  contentStyle={{
+                    borderRadius: 10,
+                    border: '1px solid #dce4e0',
+                    boxShadow: '0 8px 20px -6px rgba(15,26,23,0.1)',
+                    fontSize: 12,
+                  }}
                 />
                 <Line
                   type="monotone"
                   dataKey="Rate"
-                  stroke="#1d4ed8"
-                  strokeWidth={2}
+                  stroke="#047857"
+                  strokeWidth={2.25}
                   connectNulls
-                  dot={{ r: 3.5, fill: '#1d4ed8' }}
+                  dot={{ r: 3.5, fill: '#065f46', strokeWidth: 0 }}
+                  activeDot={{ r: 5, fill: '#065f46' }}
                 />
               </LineChart>
             </ResponsiveContainer>
@@ -380,13 +469,13 @@ export function OverviewView({
 
       {/* Millennium Market Deed & Advance Watchlist + Pending Collections */}
       <section className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        <div className="xl:col-span-2 bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+        <div className="xl:col-span-2 ui-card overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#e8ede9] flex items-center justify-between gap-4">
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">
+              <h3 className="font-display text-sm font-semibold text-[#0f1a17]">
                 Pending Collections · {formatBillingMonth(selectedMonth)}
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-[#6a7c76] mt-0.5">
                 {unpaidUnits.length === 0
                   ? 'All occupied units are settled for this billing period.'
                   : `${unpaidUnits.length} unit(s) with remaining balance`}
@@ -395,58 +484,58 @@ export function OverviewView({
             <button
               type="button"
               onClick={() => onNavigate('sms')}
-              className="text-xs font-medium text-blue-700 hover:text-blue-800 whitespace-nowrap shrink-0"
+              className="text-xs font-semibold text-[#065f46] hover:text-[#047857] whitespace-nowrap shrink-0 transition-colors"
             >
               Send SMS Reminders
             </button>
           </div>
           {unpaidUnits.length === 0 ? (
-            <div className="px-5 py-10 text-center text-sm text-slate-500">
+            <div className="px-5 py-10 text-center text-sm text-[#6a7c76]">
               No pending rent balances for {formatBillingMonth(selectedMonth)}.
             </div>
           ) : (
             <>
               {/* Mobile Stacked Cards */}
-              <div className="md:hidden divide-y divide-slate-200">
+              <div className="md:hidden divide-y divide-[#edf1ef]">
                 {unpaidUnits.slice(0, 8).map((row) => (
                   <div key={row.unit.id} className="p-4 space-y-2.5">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="font-semibold text-sm text-slate-900 truncate">
+                        <div className="font-semibold text-sm text-[#0f1a17] truncate">
                           {row.unit.unitLabel}
                         </div>
-                        <div className="text-xs text-slate-600 truncate">
+                        <div className="text-xs text-[#52635e] truncate">
                           {row.unit.tenantName || 'Unnamed Tenant'} · {row.propertyName}
                         </div>
                       </div>
                       <span
                         className={`text-xs font-semibold whitespace-nowrap shrink-0 ${
                           row.dueState === 'past_due'
-                            ? 'text-red-700'
+                            ? 'text-[#b91c1c]'
                             : row.dueState === 'due_soon'
-                              ? 'text-amber-700'
-                              : 'text-slate-600'
+                              ? 'text-[#b45309]'
+                              : 'text-[#52635e]'
                         }`}
                       >
                         {row.dueState === 'past_due'
-                          ? `Overdue`
+                          ? 'Overdue'
                           : row.dueState === 'due_soon'
-                            ? `Due ${row.dueDay}th`
+                            ? `Due soon (${row.dueDay}th)`
                             : `Due ${row.dueDay}th`}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-3 pt-1">
-                      <div className="text-xs text-slate-600">
+                      <div className="text-xs text-[#52635e]">
                         Due{' '}
-                        <span className="font-mono font-bold text-red-700 text-sm tabular-nums">
+                        <span className="font-mono font-bold text-[#b91c1c] text-sm tabular-nums">
                           {formatBDT(row.due)}
                         </span>
-                        <span className="text-slate-400"> / {formatBDT(row.expected)}</span>
+                        <span className="text-[#6a7c76]"> / {formatBDT(row.expected)}</span>
                       </div>
                       <button
                         type="button"
                         onClick={() => onQuickPay(row.unit)}
-                        className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 whitespace-nowrap"
+                        className="ui-btn-primary min-h-[38px] px-3.5 py-1.5 text-xs rounded-lg whitespace-nowrap"
                       >
                         Record
                       </button>
@@ -459,7 +548,7 @@ export function OverviewView({
               <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
+                    <tr className="border-b border-[#e8ede9] bg-[#f8faf9] text-xs font-medium text-[#52635e]">
                       <th className="text-left px-5 py-2.5">Unit / Tenant</th>
                       <th className="text-left px-3 py-2.5">Property</th>
                       <th className="text-left px-3 py-2.5">Status</th>
@@ -468,27 +557,27 @@ export function OverviewView({
                       <th className="text-right px-5 py-2.5">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[#edf1ef]">
                     {unpaidUnits.slice(0, 8).map((row) => (
-                      <tr key={row.unit.id} className="hover:bg-slate-50 transition-colors">
-                        <td className="px-5 py-2.5">
-                          <div className="font-medium text-slate-900">{row.unit.unitLabel}</div>
-                          <div className="text-xs text-slate-500">
+                      <tr key={row.unit.id} className="hover:bg-[#f8faf9] transition-colors">
+                        <td className="px-5 py-3">
+                          <div className="font-medium text-[#0f1a17]">{row.unit.unitLabel}</div>
+                          <div className="text-xs text-[#6a7c76]">
                             {row.unit.tenantName || 'Unnamed Tenant'}
                             {row.unit.businessName ? ` · ${row.unit.businessName}` : ''}
                           </div>
                         </td>
-                        <td className="px-3 py-2.5 text-slate-600 text-xs whitespace-nowrap">
+                        <td className="px-3 py-3 text-[#52635e] text-xs whitespace-nowrap">
                           {row.propertyName}
                         </td>
-                        <td className="px-3 py-2.5 text-xs whitespace-nowrap">
+                        <td className="px-3 py-3 text-xs whitespace-nowrap">
                           <span
                             className={`font-medium ${
                               row.dueState === 'past_due'
-                                ? 'text-red-700'
+                                ? 'text-[#b91c1c]'
                                 : row.dueState === 'due_soon'
-                                  ? 'text-amber-700'
-                                  : 'text-slate-600'
+                                  ? 'text-[#b45309]'
+                                  : 'text-[#52635e]'
                             }`}
                           >
                             {row.dueState === 'past_due'
@@ -498,17 +587,17 @@ export function OverviewView({
                                 : `Due ${row.dueDay}th`}
                           </span>
                         </td>
-                        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-700">
+                        <td className="px-3 py-3 text-right font-mono tabular-nums text-[#33413d]">
                           {formatBDT(row.expected)}
                         </td>
-                        <td className="px-3 py-2.5 text-right font-mono tabular-nums font-semibold text-red-700">
+                        <td className="px-3 py-3 text-right font-mono tabular-nums font-semibold text-[#b91c1c]">
                           {formatBDT(row.due)}
                         </td>
-                        <td className="px-5 py-2.5 text-right whitespace-nowrap">
+                        <td className="px-5 py-3 text-right whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => onQuickPay(row.unit)}
-                            className="text-xs font-medium text-slate-900 hover:text-blue-700 underline underline-offset-2"
+                            className="text-xs font-semibold text-[#065f46] hover:text-[#047857] underline underline-offset-2 transition-colors"
                           >
                             Record
                           </button>
@@ -520,12 +609,12 @@ export function OverviewView({
               </div>
 
               {unpaidUnits.length > 8 && (
-                <div className="px-4 sm:px-5 py-2.5 border-t border-slate-100 text-xs text-slate-500 flex justify-between items-center gap-2">
+                <div className="px-4 sm:px-5 py-3 border-t border-[#e8ede9] bg-[#f8faf9] text-xs text-[#52635e] flex justify-between items-center gap-2">
                   <span>Showing 8 of {unpaidUnits.length} unpaid units</span>
                   <button
                     type="button"
                     onClick={() => onNavigate('ledger')}
-                    className="font-medium text-blue-700 hover:underline whitespace-nowrap"
+                    className="font-semibold text-[#065f46] hover:underline whitespace-nowrap"
                   >
                     Open Full Ledger
                   </button>
@@ -536,45 +625,45 @@ export function OverviewView({
         </div>
 
         {/* Deed Renewal & Advance Balance Highlight */}
-        <div className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col justify-between">
+        <div className="ui-card p-5 flex flex-col justify-between">
           <div>
-            <div className="flex items-center gap-2 text-slate-900 mb-1">
-              <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" />
-              <h3 className="text-sm font-semibold">Key Lease & Advance Tracker</h3>
+            <div className="flex items-center gap-2 text-[#0f1a17] mb-1">
+              <AlertCircle className="w-4 h-4 text-[#b45309] shrink-0" />
+              <h3 className="font-display text-sm font-semibold">Key Lease &amp; Advance Tracker</h3>
             </div>
             {millenniumUnit ? (
               <div className="mt-3 space-y-3">
-                <div className="border-b border-slate-100 pb-3">
-                  <p className="text-sm font-semibold text-slate-900">
+                <div className="border-b border-[#e8ede9] pb-3">
+                  <p className="text-sm font-semibold text-[#0f1a17]">
                     {millenniumUnit.unitLabel} — {millenniumUnit.tenantName}
                   </p>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-xs text-[#6a7c76] mt-0.5">
                     Current rent {formatBDT(millenniumUnit.baseRent)}/mo · Deed expires{' '}
                     {millenniumUnit.deedExpiryDate || 'Dec 2028'}
                   </p>
                 </div>
                 <dl className="space-y-2 text-xs">
                   <div className="flex justify-between">
-                    <dt className="text-slate-500">Proposed Renewal Rent</dt>
-                    <dd className="font-mono tabular-nums font-semibold text-slate-900">
+                    <dt className="text-[#52635e]">Proposed Renewal Rent</dt>
+                    <dd className="font-mono tabular-nums font-semibold text-[#0f1a17]">
                       {formatBDT(millenniumUnit.proposedNewRent || 0)}/mo
                     </dd>
                   </div>
                   <div className="flex justify-between">
-                    <dt className="text-slate-500">Required Advance Deposit</dt>
-                    <dd className="font-mono tabular-nums text-slate-900">
+                    <dt className="text-[#52635e]">Required Advance Deposit</dt>
+                    <dd className="font-mono tabular-nums text-[#0f1a17]">
                       {formatBDT(millenniumUnit.advanceRequired || 0)}
                     </dd>
                   </div>
                   <div className="flex justify-between">
-                    <dt className="text-slate-500">Advance Paid to Date</dt>
-                    <dd className="font-mono tabular-nums text-emerald-700 font-medium">
+                    <dt className="text-[#52635e]">Advance Paid to Date</dt>
+                    <dd className="font-mono tabular-nums text-[#065f46] font-semibold">
                       {formatBDT(millenniumUnit.advancePaid || 0)}
                     </dd>
                   </div>
-                  <div className="flex justify-between border-t border-slate-100 pt-2">
-                    <dt className="font-medium text-slate-700">Remaining Advance Due</dt>
-                    <dd className="font-mono tabular-nums font-semibold text-red-700">
+                  <div className="flex justify-between border-t border-[#e8ede9] pt-2">
+                    <dt className="font-medium text-[#33413d]">Remaining Advance Due</dt>
+                    <dd className="font-mono tabular-nums font-semibold text-[#b91c1c]">
                       {formatBDT(
                         Math.max(
                           (millenniumUnit.advanceRequired || 0) -
@@ -586,13 +675,13 @@ export function OverviewView({
                   </div>
                 </dl>
                 {millenniumUnit.scheduleNote && (
-                  <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded p-2.5 leading-relaxed">
+                  <p className="text-xs text-[#52635e] bg-[#f8faf9] border border-[#dce4e0] rounded-lg p-3 leading-relaxed">
                     {millenniumUnit.scheduleNote}
                   </p>
                 )}
               </div>
             ) : (
-              <p className="text-xs text-slate-500 mt-3">
+              <p className="text-xs text-[#6a7c76] mt-3">
                 No active advance deposit or renewal terms recorded in the selected scope.
               </p>
             )}
@@ -600,7 +689,7 @@ export function OverviewView({
           <button
             type="button"
             onClick={() => onNavigate('documents')}
-            className="mt-4 w-full px-4 py-2 text-xs font-medium text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors"
+            className="mt-5 w-full min-h-[40px] px-4 py-2 text-xs font-semibold text-[#065f46] bg-[#ecfdf5] border border-[#a7f3d0] hover:bg-[#d1fae5] rounded-lg transition-colors"
           >
             Generate Deed / Statement PDF
           </button>
