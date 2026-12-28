@@ -264,9 +264,9 @@ export function LeaseDeedModal({
 
   return (
     <div className="modal-backdrop">
-      <div className="modal-panel sm:max-w-3xl">
+      <div className="modal-panel sm:max-w-3xl animate-panel-settle">
         <div className="modal-header">
-          <h2 className="text-base font-semibold text-slate-900 truncate">
+          <h2 className="text-base font-semibold font-display text-[#0f1a17] truncate">
             {isRenewal
               ? 'Renew Lease & Create New Deed'
               : editing
@@ -276,7 +276,7 @@ export function LeaseDeedModal({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-md hover:bg-slate-100 shrink-0"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-[#52635e] hover:text-[#0f1a17] rounded-md hover:bg-[#edf1ef] shrink-0 transition-colors"
             aria-label="Close deed editor"
           >
             <X className="w-5 h-5" />
@@ -288,7 +288,7 @@ export function LeaseDeedModal({
           {/* Allocation & Metadata */}
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <label className="block sm:col-span-2">
-              <span className="font-medium text-slate-700">Property</span>
+              <span className="font-medium text-[#33413d]">Property</span>
               <select
                 value={propertyId}
                 onChange={(e) => {
@@ -297,7 +297,7 @@ export function LeaseDeedModal({
                   if (first) handleSelectUnit(first.id);
                 }}
                 required
-                className="mt-1 w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-md bg-white text-[#0f1a17]"
               >
                 {properties.map((p) => (
                   <option key={p.id} value={p.id}>{p.name}</option>
@@ -305,12 +305,12 @@ export function LeaseDeedModal({
               </select>
             </label>
             <label className="block sm:col-span-2">
-              <span className="font-medium text-slate-700">Unit / Shop</span>
+              <span className="font-medium text-[#33413d]">Unit / Shop</span>
               <select
                 value={unitId}
                 onChange={(e) => handleSelectUnit(e.target.value)}
                 required
-                className="mt-1 w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-md bg-white text-[#0f1a17]"
               >
                 {propUnits.map((u) => (
                   <option key={u.id} value={u.id}>
@@ -320,21 +320,21 @@ export function LeaseDeedModal({
               </select>
             </label>
             <label className="block sm:col-span-3">
-              <span className="font-medium text-slate-700">Agreement / Deed Reference No</span>
+              <span className="font-medium text-[#33413d]">Agreement / Deed Reference No</span>
               <input
                 type="text"
                 value={agreementNumber}
                 onChange={(e) => setAgreementNumber(e.target.value)}
                 required
-                className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-md text-[#0f1a17]"
               />
             </label>
             <label className="block">
-              <span className="font-medium text-slate-700">Status</span>
+              <span className="font-medium text-[#33413d]">Status</span>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as LeaseAgreementStatus)}
-                className="mt-1 w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-md bg-white text-[#0f1a17]"
               >
                 <option value="active">Active (Current)</option>
                 <option value="archived">Archived History</option>
@@ -343,56 +343,56 @@ export function LeaseDeedModal({
           </div>
 
           {/* Parties */}
-          <div className="pt-4 border-t border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="pt-4 border-t border-[#e8ede9] grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2.5">
-              <h3 className="text-xs font-semibold text-slate-900">Landlord / Owner (First Party)</h3>
+              <h3 className="text-xs font-semibold text-[#0f1a17]">Landlord / Owner (First Party)</h3>
               <input
                 type="text"
                 value={landlordName}
                 onChange={(e) => setLandlordName(e.target.value)}
                 placeholder="Full Name *"
                 required
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-md text-[#0f1a17]"
               />
               <input
                 type="text"
                 value={landlordFatherName}
                 onChange={(e) => setLandlordFatherName(e.target.value)}
                 placeholder="Father's Name"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-md text-[#0f1a17]"
               />
               <input
                 type="text"
                 value={landlordNid}
                 onChange={(e) => setLandlordNid(e.target.value)}
                 placeholder="NID / Passport Number"
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-md text-[#0f1a17]"
               />
               <input
                 type="text"
                 value={landlordAddress}
                 onChange={(e) => setLandlordAddress(e.target.value)}
                 placeholder="Permanent Address"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-md text-[#0f1a17]"
               />
             </div>
 
             <div className="space-y-2.5">
-              <h3 className="text-xs font-semibold text-slate-900">Tenant (Second Party)</h3>
+              <h3 className="text-xs font-semibold text-[#0f1a17]">Tenant (Second Party)</h3>
               <input
                 type="text"
                 value={tenantName}
                 onChange={(e) => setTenantName(e.target.value)}
                 placeholder="Full Name *"
                 required
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-md text-[#0f1a17]"
               />
               <input
                 type="text"
                 value={tenantFatherName}
                 onChange={(e) => setTenantFatherName(e.target.value)}
                 placeholder="Father's Name"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-md text-[#0f1a17]"
               />
               <div className="grid grid-cols-2 gap-2">
                 <input
@@ -400,14 +400,14 @@ export function LeaseDeedModal({
                   value={tenantNid}
                   onChange={(e) => setTenantNid(e.target.value)}
                   placeholder="NID / Passport"
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                  className="w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-md text-[#0f1a17]"
                 />
                 <input
                   type="text"
                   value={tenantPhone}
                   onChange={(e) => setTenantPhone(e.target.value)}
                   placeholder="Phone"
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                  className="w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-md text-[#0f1a17]"
                 />
               </div>
               <input
@@ -415,174 +415,174 @@ export function LeaseDeedModal({
                 value={businessName}
                 onChange={(e) => setBusinessName(e.target.value)}
                 placeholder="Business Name / Purpose (Optional)"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-md text-[#0f1a17]"
               />
               <input
                 type="text"
                 value={tenantAddress}
                 onChange={(e) => setTenantAddress(e.target.value)}
                 placeholder="Permanent Address"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-md text-[#0f1a17]"
               />
             </div>
           </div>
 
           {/* Legal Execution */}
-          <div className="pt-4 border-t border-slate-200 space-y-2.5">
-            <h3 className="text-xs font-semibold text-slate-900">Stamp, Notary / Magistrate &amp; Witnesses</h3>
+          <div className="pt-4 border-t border-[#e8ede9] space-y-2.5">
+            <h3 className="text-xs font-semibold text-[#0f1a17]">Stamp, Notary / Magistrate &amp; Witnesses</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="block">
-                <span className="font-medium text-slate-700">Stamp Number</span>
+                <span className="font-medium text-[#33413d]">Stamp Number</span>
                 <input
                   type="text"
                   value={stampNumber}
                   onChange={(e) => setStampNumber(e.target.value)}
                   placeholder="e.g., NJ-300-XXXX"
-                  className="mt-1 w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                  className="mt-1 w-full px-3 py-2 text-sm font-mono border border-[#dce4e0] rounded-md text-[#0f1a17]"
                 />
               </label>
               <label className="block">
-                <span className="font-medium text-slate-700">Notary Date</span>
+                <span className="font-medium text-[#33413d]">Notary Date</span>
                 <input
                   type="date"
                   value={notaryDate}
                   onChange={(e) => setNotaryDate(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-md text-[#0f1a17]"
                 />
               </label>
               <label className="block">
-                <span className="font-medium text-slate-700">Notary / Court Ref</span>
+                <span className="font-medium text-[#33413d]">Notary / Court Ref</span>
                 <input
                   type="text"
                   value={notaryRef}
                   onChange={(e) => setNotaryRef(e.target.value)}
                   placeholder="Magistrate / Serial No"
-                  className="mt-1 w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-md text-[#0f1a17]"
                 />
               </label>
               <label className="block sm:col-span-3 md:col-span-1">
-                <span className="font-medium text-slate-700">Witness 1 (Name &amp; Phone)</span>
+                <span className="font-medium text-[#33413d]">Witness 1 (Name &amp; Phone)</span>
                 <input
                   type="text"
                   value={witness1}
                   onChange={(e) => setWitness1(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-md text-[#0f1a17]"
                 />
               </label>
               <label className="block sm:col-span-3 md:col-span-2">
-                <span className="font-medium text-slate-700">Witness 2 (Name &amp; Phone)</span>
+                <span className="font-medium text-[#33413d]">Witness 2 (Name &amp; Phone)</span>
                 <input
                   type="text"
                   value={witness2}
                   onChange={(e) => setWitness2(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  className="mt-1 w-full px-3 py-2 text-sm border border-[#dce4e0] rounded-md text-[#0f1a17]"
                 />
               </label>
             </div>
           </div>
 
           {/* Financial & Term Details */}
-          <div className="pt-4 border-t border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="pt-4 border-t border-[#e8ede9] grid grid-cols-2 sm:grid-cols-4 gap-3">
             <label className="block">
-              <span className="font-medium text-slate-700">Start Date</span>
+              <span className="font-medium text-[#33413d]">Start Date</span>
               <input
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="mt-1 w-full px-2.5 py-2 text-sm border border-slate-300 rounded-md"
+                className="mt-1 w-full px-2.5 py-2 text-sm border border-[#dce4e0] rounded-md text-[#0f1a17]"
               />
             </label>
             <label className="block">
-              <span className="font-medium text-slate-700">Expiry Date</span>
+              <span className="font-medium text-[#33413d]">Expiry Date</span>
               <input
                 type="date"
                 value={expiryDate}
                 onChange={(e) => setExpiryDate(e.target.value)}
-                className="mt-1 w-full px-2.5 py-2 text-sm border border-slate-300 rounded-md"
+                className="mt-1 w-full px-2.5 py-2 text-sm border border-[#dce4e0] rounded-md text-[#0f1a17]"
               />
             </label>
             <label className="block">
-              <span className="font-medium text-slate-700">Notice (Months)</span>
+              <span className="font-medium text-[#33413d]">Notice (Months)</span>
               <input
                 type="number"
                 min={0}
                 max={24}
                 value={noticePeriodMonths}
                 onChange={(e) => setNoticePeriodMonths(Number(e.target.value))}
-                className="mt-1 w-full px-2.5 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                className="mt-1 w-full px-2.5 py-2 text-sm font-mono border border-[#dce4e0] rounded-md text-[#0f1a17]"
               />
             </label>
             <label className="block">
-              <span className="font-medium text-slate-700">Monthly Rent (৳)</span>
+              <span className="font-medium text-[#33413d]">Monthly Rent (৳)</span>
               <input
                 type="number"
                 min={0}
                 value={monthlyRent}
                 onChange={(e) => setMonthlyRent(Number(e.target.value))}
-                className="mt-1 w-full px-2.5 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                className="mt-1 w-full px-2.5 py-2 text-sm font-mono border border-[#dce4e0] rounded-md text-[#0f1a17]"
               />
             </label>
             <label className="block">
-              <span className="font-medium text-slate-700">Utility Fee (৳)</span>
+              <span className="font-medium text-[#33413d]">Utility Fee (৳)</span>
               <input
                 type="number"
                 min={0}
                 value={utilityFee}
                 onChange={(e) => setUtilityFee(Number(e.target.value))}
-                className="mt-1 w-full px-2.5 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                className="mt-1 w-full px-2.5 py-2 text-sm font-mono border border-[#dce4e0] rounded-md text-[#0f1a17]"
               />
             </label>
             <label className="block">
-              <span className="font-medium text-slate-700">Advance Required (৳)</span>
+              <span className="font-medium text-[#33413d]">Advance Required (৳)</span>
               <input
                 type="number"
                 min={0}
                 value={advanceRequired}
                 onChange={(e) => setAdvanceRequired(Number(e.target.value))}
-                className="mt-1 w-full px-2.5 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                className="mt-1 w-full px-2.5 py-2 text-sm font-mono border border-[#dce4e0] rounded-md text-[#0f1a17]"
               />
             </label>
             <label className="block">
-              <span className="font-medium text-slate-700">Advance Paid (৳)</span>
+              <span className="font-medium text-[#33413d]">Advance Paid (৳)</span>
               <input
                 type="number"
                 min={0}
                 value={advancePaid}
                 onChange={(e) => setAdvancePaid(Number(e.target.value))}
-                className="mt-1 w-full px-2.5 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                className="mt-1 w-full px-2.5 py-2 text-sm font-mono border border-[#dce4e0] rounded-md text-[#0f1a17]"
               />
             </label>
             <label className="block">
-              <span className="font-medium text-slate-700">Proposed Renewal (৳)</span>
+              <span className="font-medium text-[#33413d]">Proposed Renewal (৳)</span>
               <input
                 type="number"
                 min={0}
                 value={proposedNewRent}
                 onChange={(e) => setProposedNewRent(Number(e.target.value))}
-                className="mt-1 w-full px-2.5 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                className="mt-1 w-full px-2.5 py-2 text-sm font-mono border border-[#dce4e0] rounded-md text-[#0f1a17]"
               />
             </label>
           </div>
 
           {/* Custom Editable Clauses */}
-          <div className="pt-4 border-t border-slate-200 space-y-2.5">
+          <div className="pt-4 border-t border-[#e8ede9] space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold text-slate-900">
+              <h3 className="text-xs font-semibold text-[#0f1a17]">
                 Legal Terms &amp; Custom Clauses ({clauses.length}/30)
               </h3>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setClauses([...DEFAULT_CLAUSES_EN])}
-                  className="text-slate-600 hover:text-slate-900 underline underline-offset-2"
+                  className="text-[#065f46] hover:text-[#047857] underline underline-offset-2 font-medium"
                 >
                   Load English defaults
                 </button>
-                <span className="text-slate-300">|</span>
+                <span className="text-[#dce4e0]">|</span>
                 <button
                   type="button"
                   onClick={() => setClauses([...DEFAULT_CLAUSES_BN])}
-                  className="text-slate-600 hover:text-slate-900 underline underline-offset-2 doc-bangla"
+                  className="text-[#065f46] hover:text-[#047857] underline underline-offset-2 font-medium doc-bangla"
                 >
                   বাংলা শর্তাবলি লোড করুন
                 </button>
@@ -592,7 +592,7 @@ export function LeaseDeedModal({
             <div className="space-y-2">
               {clauses.map((clause, idx) => (
                 <div key={idx} className="flex items-start gap-2">
-                  <span className="w-6 pt-2 text-right font-mono text-slate-500 shrink-0">
+                  <span className="w-6 pt-2 text-right font-mono text-[#6a7c76] shrink-0">
                     {idx + 1}.
                   </span>
                   <textarea
@@ -603,14 +603,14 @@ export function LeaseDeedModal({
                         prev.map((item, i) => (i === idx ? e.target.value : item))
                       )
                     }
-                    className="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded-md"
+                    className="flex-1 px-2.5 py-1.5 text-xs border border-[#dce4e0] rounded-md text-[#0f1a17]"
                   />
                   <div className="flex flex-col gap-0.5 shrink-0">
                     <button
                       type="button"
                       onClick={() => moveClause(idx, -1)}
                       disabled={idx === 0}
-                      className="p-1 text-slate-500 hover:text-slate-900 disabled:opacity-30"
+                      className="p-1 text-[#52635e] hover:text-[#065f46] disabled:opacity-30"
                       title="Move up"
                     >
                       <ArrowUp className="w-3.5 h-3.5" />
@@ -619,7 +619,7 @@ export function LeaseDeedModal({
                       type="button"
                       onClick={() => moveClause(idx, 1)}
                       disabled={idx === clauses.length - 1}
-                      className="p-1 text-slate-500 hover:text-slate-900 disabled:opacity-30"
+                      className="p-1 text-[#52635e] hover:text-[#065f46] disabled:opacity-30"
                       title="Move down"
                     >
                       <ArrowDown className="w-3.5 h-3.5" />
@@ -627,7 +627,7 @@ export function LeaseDeedModal({
                     <button
                       type="button"
                       onClick={() => setClauses((prev) => prev.filter((_, i) => i !== idx))}
-                      className="p-1 text-slate-500 hover:text-red-700"
+                      className="p-1 text-[#52635e] hover:text-[#b91c1c]"
                       title="Remove clause"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -649,12 +649,12 @@ export function LeaseDeedModal({
                   }
                 }}
                 placeholder="Add another custom condition or special clause..."
-                className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-md"
+                className="flex-1 px-3 py-2 text-xs border border-[#dce4e0] rounded-md text-[#0f1a17]"
               />
               <button
                 type="button"
                 onClick={addClause}
-                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-800 bg-slate-100 border border-slate-300 rounded-md hover:bg-slate-200 whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-[#33413d] bg-[#f8faf9] border border-[#dce4e0] rounded-md hover:bg-[#edf1ef] whitespace-nowrap transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add Clause
@@ -662,13 +662,13 @@ export function LeaseDeedModal({
             </div>
           </div>
 
-          <label className="block pt-2 border-t border-slate-200">
-            <span className="font-medium text-slate-700">Special Schedule / Internal Notes</span>
+          <label className="block pt-2 border-t border-[#e8ede9]">
+            <span className="font-medium text-[#33413d]">Special Schedule / Internal Notes</span>
             <textarea
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="mt-1 w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
+              className="mt-1 w-full px-3 py-2 text-xs border border-[#dce4e0] rounded-md text-[#0f1a17]"
             />
           </label>
 
@@ -677,14 +677,14 @@ export function LeaseDeedModal({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 sm:flex-none min-h-[44px] px-4 py-2 text-sm sm:text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-md hover:bg-slate-200"
+              className="flex-1 sm:flex-none min-h-[44px] px-4 py-2 text-sm sm:text-xs font-medium text-[#33413d] bg-white border border-[#dce4e0] rounded-md hover:bg-[#edf1ef] transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="flex-1 sm:flex-none min-h-[44px] px-5 py-2 text-sm sm:text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-60"
+              className="flex-1 sm:flex-none min-h-[44px] px-5 py-2 text-sm sm:text-xs font-medium ui-btn-primary rounded-md disabled:opacity-60"
             >
               {saving ? 'Saving Deed...' : isRenewal ? 'Save Renewal Deed' : 'Save Deed Record'}
             </button>
